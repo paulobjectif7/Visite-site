@@ -23577,12 +23577,10 @@ function lookupUw(vitrage, cadre){
 
 const MAT_ISO = [
   {label:'-- Choisir --',val:'',l:null},
+  {label:'Laine de verre',val:'ldv',l:0.035},
   {label:'Laine de verre soufflée',val:'ldv_s',l:0.040},
-  {label:'Laine de verre rouleaux',val:'ldv_r',l:0.035},
-  {label:'Laine de verre panneaux',val:'ldv_p',l:0.032},
-  {label:'Laine de roche vrac',val:'ldr_v',l:0.042},
-  {label:'Laine de roche panneaux',val:'ldr_p',l:0.036},
-  {label:'Laine de roche façade',val:'ldr_f',l:0.038},
+  {label:'Laine de roche',val:'ldr',l:0.036},
+  {label:'Laine de roche soufflée',val:'ldr_s',l:0.042},
   {label:'PSE polystyrène expansé',val:'pse',l:0.038},
   {label:'XPS polystyrène extrudé',val:'xps',l:0.030},
   {label:'PUR projeté',val:'pur_p',l:0.028},
@@ -23590,8 +23588,7 @@ const MAT_ISO = [
   {label:'PIR polyisocyanurate',val:'pir',l:0.022},
   {label:'Ouate de cellulose soufflée',val:'ouate_s',l:0.040},
   {label:'Ouate de cellulose projetée',val:'ouate_p',l:0.038},
-  {label:'Fibre de bois soufflée',val:'fbois_s',l:0.045},
-  {label:'Fibre de bois panneaux',val:'fbois',l:0.042},
+  {label:'Fibre de bois',val:'fbois',l:0.042},
   {label:'Liège naturel',val:'liege',l:0.045},
   {label:'Liège expansé',val:'liege_e',l:0.040},
   {label:'Chanvre',val:'chanvre',l:0.040},
@@ -23601,19 +23598,21 @@ const MAT_ISO = [
   {label:'Mousse phénolique',val:'phenol',l:0.021},
   {label:'Aérogel',val:'aerogel',l:0.015},
   {label:'Verre cellulaire',val:'verre_cell',l:0.042},
-  {label:'Sans isolation',val:'none',l:null},
 ];
-const MAT_PAROI = [
+// Matériaux pour MURS (existant + élargi)
+const MAT_MUR = [
   {label:'-- Choisir --',val:'',l:null},
   {label:'Béton plein',val:'beton',l:2.1},
   {label:'Béton armé',val:'beton_a',l:2.3},
+  {label:'Béton banché',val:'beton_b',l:2.1},
   {label:'Béton cellulaire autoclavé',val:'btc',l:0.12},
   {label:'Béton de chanvre',val:'beton_ch',l:0.20},
   {label:'Béton de bois',val:'beton_bo',l:0.23},
   {label:'Briques creuses',val:'brique_c',l:0.35},
   {label:'Briques monomur',val:'brique_mono',l:0.18},
   {label:'Briques pleines',val:'brique_p',l:0.84},
-  {label:'Parpaing',val:'parpaing_g',l:0.87},
+  {label:'Parpaing creux',val:'parpaing_g',l:0.87},
+  {label:'Parpaing plein',val:'parpaing_p',l:1.10},
   {label:'Pierre calcaire tendre',val:'calcaire',l:1.40},
   {label:'Pierre calcaire dure',val:'calcaire_d',l:2.00},
   {label:'Pierre meulière',val:'meuliere',l:1.60},
@@ -23624,10 +23623,70 @@ const MAT_PAROI = [
   {label:'CLT bois massif lamellé',val:'clt',l:0.13},
   {label:'Bardage acier / métal',val:'metal',l:50},
   {label:'Bardage aluminium',val:'alu',l:160},
+  {label:'Bardage bois',val:'bardage_bois',l:0.14},
   {label:'Terre crue / Adobe',val:'terre',l:0.80},
   {label:'Paille compressée',val:'paille',l:0.052},
-  {label:'Plâtre',val:'platre',l:0.57},
+  {label:'Plâtre / Carreau de plâtre',val:'platre',l:0.57},
+  {label:'Pan de bois (colombages)',val:'colombage',l:0.16},
 ];
+
+// Matériaux pour PLANCHERS HAUTS / TOITURES
+const MAT_PH = [
+  {label:'-- Choisir --',val:'',l:null},
+  // Couverture
+  {label:'Tuiles terre cuite',val:'tuile_tc',l:1.10},
+  {label:'Tuiles béton',val:'tuile_beton',l:1.30},
+  {label:'Tuiles plates',val:'tuile_plate',l:1.10},
+  {label:'Ardoises naturelles',val:'ardoise',l:2.20},
+  {label:'Ardoises fibrociment',val:'ardoise_fc',l:0.95},
+  {label:'Bac acier',val:'bac_acier',l:50},
+  {label:'Bac acier double-peau',val:'bac_dp',l:50},
+  {label:'Zinc',val:'zinc',l:110},
+  {label:'Cuivre',val:'cuivre',l:380},
+  {label:'Chaume',val:'chaume',l:0.07},
+  {label:'Shingle / bardeau bitumineux',val:'shingle',l:0.23},
+  // Toiture-terrasse
+  {label:'Étanchéité bitumineuse',val:'etan_bit',l:0.23},
+  {label:'Membrane EPDM',val:'epdm',l:0.30},
+  {label:'Membrane PVC',val:'mb_pvc',l:0.19},
+  {label:'Toiture végétalisée',val:'tv',l:0.50},
+  {label:'Béton (toiture-terrasse)',val:'beton_tt',l:2.10},
+  // Structure
+  {label:'Charpente bois (chevrons/fermettes)',val:'charp_bois',l:0.14},
+  {label:'Charpente métallique (panne acier)',val:'charp_metal',l:50},
+  {label:'Dalle béton',val:'dalle_beton',l:2.10},
+  {label:'Hourdis béton + poutrelles',val:'hourdis_b',l:1.40},
+  {label:'Hourdis polystyrène + poutrelles',val:'hourdis_pse',l:0.07},
+  {label:'Plafond suspendu',val:'plafsus',l:0.25},
+  {label:'Voutain / brique plate',val:'voutain',l:0.84},
+];
+
+// Matériaux pour PLANCHERS BAS
+const MAT_PB = [
+  {label:'-- Choisir --',val:'',l:null},
+  {label:'Dalle béton sur terre-plein',val:'dalle_tp',l:2.10},
+  {label:'Dalle béton sur vide sanitaire',val:'dalle_vs',l:2.10},
+  {label:'Dalle béton sur sous-sol',val:'dalle_ss',l:2.10},
+  {label:'Hourdis béton + poutrelles',val:'hourdis_b',l:1.40},
+  {label:'Hourdis polystyrène + poutrelles',val:'hourdis_pse',l:0.07},
+  {label:'Plancher bois sur solives',val:'pb_bois',l:0.14},
+  {label:'Plancher mixte (bois + béton)',val:'pb_mixte',l:0.50},
+  {label:'Plancher acier (TBA)',val:'pb_acier',l:50},
+  {label:'Carrelage sur chape',val:'carrelage',l:1.30},
+];
+
+// Liste générique (compatibilité descendante)
+const MAT_PAROI = MAT_MUR;
+
+// Sélection de la liste selon le type de paroi
+function matListForParoi(cat){
+  if(cat==='mur')return MAT_MUR;
+  if(cat==='ph')return MAT_PH;
+  if(cat==='pb')return MAT_PB;
+  // Planchers intermédiaires : on prend MAT_PB élargi pour cohérence
+  if(cat==='pi')return MAT_PB;
+  return MAT_MUR;
+}
 // Parois types
 const MUR_TYPES = ['Mur sur extérieur','Mur sur local non chauffé','Mur sur terre-plein','Mur sur local chauffé'];
 const PH_TYPES = ['Combles perdus','Rampants','Toiture-terrasse','Plancher haut sur local non chauffé','Plancher haut sur local chauffé','Surface vitrée en plancher haut'];
@@ -23656,7 +23715,7 @@ const USAGES_TYPES = [
 ];
 
 const USAGES_APPAREILS = {
-  bu:['Ordinateur fixe (tour)','Ordinateur portable','Écran','Double écran','Station de travail / serveur local','Imprimante','Imprimante multifonction','Scanner','Vidéoprojecteur','Écran TV / Affichage dynamique','Téléphone fixe','Visio (caméra, micro)','Borne wifi / switch','Chargeur USB / station de charge','Routeur'],
+  bu:['Ordinateur fixe (tour)','Ordinateur portable','Écran','Double écran','Station de travail / serveur local','Imprimante','Imprimante multifonction','Scanner','Vidéoprojecteur','Écran TV / Affichage dynamique','Téléphone fixe','Visio (caméra, micro)','Borne wifi / switch','Chargeur USB / station de charge','Routeur','Alarme','Ventilateur'],
   cuisine:['Réfrigérateur','Réfrigérateur professionnel','Congélateur','Combiné froid','Cellule de refroidissement','Micro-ondes','Four électrique','Four à convection','Four mixte (vapeur)','Plaque induction','Plaque vitrocéramique','Plaque gaz','Friteuse','Salamandre / grill','Plancha','Machine à café','Lave-vaisselle','Lave-vaisselle pro','Hotte aspirante','Hotte pro à induction','Bain-marie','Trancheuse','Robot de cuisine','Mixeur / blender','Bouilloire','Toaster','Distributeur boissons'],
   serveurs:['Serveur rack 1U','Serveur rack 2U','Serveur tour','Baie de stockage','Switch réseau','Onduleur (UPS)','Climatisation dédiée (CRAC)','PDU (bandeau électrique)','Routeur cœur','Firewall'],
   froid:['Chambre froide positive','Chambre froide négative','Armoire réfrigérée','Vitrine réfrigérée','Vitrine négative','Meuble îlot réfrigéré','Tunnel de surgélation','Centrale frigorifique','Compresseur frigorifique','Condenseur extérieur'],
@@ -23691,17 +23750,105 @@ let S = fresh();
 let saveTimer = null;
 
 function load(){
-  try{const r=localStorage.getItem(SK);if(r){S=JSON.parse(r);return true;}}catch(e){}
+  try{const r=localStorage.getItem(SK);if(r){S=JSON.parse(r);S.photos=S.photos||{};return true;}}catch(e){}
   return false;
 }
+// Hydrate les photos depuis IndexedDB (asynchrone) et redessine
+async function loadPhotosFromIDB(){
+  try{
+    const photos=await idbGetAll();
+    if(photos && Object.keys(photos).length){
+      S.photos=Object.assign({},S.photos||{},photos);
+      // Re-rendre la page si on est sur un onglet qui affiche des photos
+      if(typeof render==='function')render();
+    }
+  }catch(e){console.warn('loadPhotosFromIDB:',e);}
+}
+// ===========================================================
+// STOCKAGE PHOTOS — IndexedDB pour éviter saturation localStorage
+// localStorage est limité à ~5 Mo sur Android, IndexedDB supporte
+// plusieurs centaines de Mo. On stocke les photos séparément du state.
+// ===========================================================
+let IDB_DB = null;
+function idbOpen(){
+  return new Promise((resolve,reject)=>{
+    if(IDB_DB){resolve(IDB_DB);return;}
+    if(!window.indexedDB){resolve(null);return;}
+    const req=indexedDB.open('visite_photos',1);
+    req.onupgradeneeded=(e)=>{
+      const db=e.target.result;
+      if(!db.objectStoreNames.contains('photos'))db.createObjectStore('photos');
+    };
+    req.onsuccess=(e)=>{IDB_DB=e.target.result;resolve(IDB_DB);};
+    req.onerror=(e)=>{console.warn('IndexedDB error:',e);resolve(null);};
+  });
+}
+async function idbPutAll(photosObj){
+  const db=await idbOpen();if(!db)return false;
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction('photos','readwrite');
+      const store=tx.objectStore('photos');
+      store.clear();
+      Object.keys(photosObj||{}).forEach(k=>{
+        const arr=photosObj[k];
+        if(Array.isArray(arr) && arr.length)store.put(arr,k);
+      });
+      tx.oncomplete=()=>resolve(true);
+      tx.onerror=()=>resolve(false);
+    }catch(e){console.warn('idbPutAll:',e);resolve(false);}
+  });
+}
+async function idbGetAll(){
+  const db=await idbOpen();if(!db)return {};
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction('photos','readonly');
+      const store=tx.objectStore('photos');
+      const result={};
+      const cur=store.openCursor();
+      cur.onsuccess=(e)=>{
+        const c=e.target.result;
+        if(c){result[c.key]=c.value;c.continue();}
+        else resolve(result);
+      };
+      cur.onerror=()=>resolve({});
+    }catch(e){console.warn('idbGetAll:',e);resolve({});}
+  });
+}
+async function idbClear(){
+  const db=await idbOpen();if(!db)return;
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction('photos','readwrite');
+      tx.objectStore('photos').clear();
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>resolve();
+    }catch(e){resolve();}
+  });
+}
+// Garde-fou : sérialise S en omettant les photos pour le localStorage
+function stateForLocalStorage(){
+  const copy={...S};
+  copy.photos={}; // photos stockées séparément dans IndexedDB
+  return copy;
+}
+
 function save(){
   const dot=document.getElementById('sdot'),lbl=document.getElementById('slbl');
   if(dot){dot.className='sdot saving';lbl.textContent='Non sauvegardé';}
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(()=>{
-    try{localStorage.setItem(SK,JSON.stringify(S));localStorage.setItem(SK+'_ts',new Date().toLocaleString('fr-FR'));}catch(e){}
+  saveTimer=setTimeout(async ()=>{
+    try{
+      // localStorage : state sans photos (rapide, léger, jamais saturé)
+      localStorage.setItem(SK,JSON.stringify(stateForLocalStorage()));
+      localStorage.setItem(SK+'_ts',new Date().toLocaleString('fr-FR'));
+    }catch(e){console.warn('localStorage save:',e);}
+    // IndexedDB : photos
+    try{await idbPutAll(S.photos||{});}catch(e){console.warn('IDB save:',e);}
     if(dot){dot.className='sdot';lbl.textContent='Sauvegardé';}
     // Si sauvegarde fichier active, écrire aussi dans le fichier (débouncé à 1s)
+    // Le fichier JSON contient TOUT (state + photos en base64)
     if(typeof fsScheduleWrite==='function')fsScheduleWrite();
   },700);
 }
@@ -23955,8 +24102,15 @@ async function fsManageAction(action){
   }
 }
 
+function findMatParoi(val){
+  // Cherche un matériau dans toutes les listes de parois
+  return MAT_MUR.find(x=>x.val===val)
+      || MAT_PH.find(x=>x.val===val)
+      || MAT_PB.find(x=>x.val===val)
+      || null;
+}
 function calcU(ep,mp,ei,mi){
-  const fp=MAT_PAROI.find(x=>x.val===mp),fi=MAT_ISO.find(x=>x.val===mi);
+  const fp=findMatParoi(mp),fi=MAT_ISO.find(x=>x.val===mi);
   if(!fp||!ep||!fp.l)return null;
   let R=0.17+(parseFloat(ep)/100)/fp.l;
   if(fi&&fi.l&&ei)R+=(parseFloat(ei)/100)/fi.l;
@@ -23965,7 +24119,7 @@ function calcU(ep,mp,ei,mi){
 }
 // R value for opaque parois (thermal resistance m²·K/W)
 function calcR(ep,mp,ei,mi){
-  const fp=MAT_PAROI.find(x=>x.val===mp),fi=MAT_ISO.find(x=>x.val===mi);
+  const fp=findMatParoi(mp),fi=MAT_ISO.find(x=>x.val===mi);
   if(!fp||!ep||!fp.l)return null;
   let R=0.17+(parseFloat(ep)/100)/fp.l;
   if(fi&&fi.l&&ei)R+=(parseFloat(ei)/100)/fi.l;
@@ -24142,10 +24296,10 @@ function delEnr(i){const elem=(S.enr||[])[i];const nom=(elem&&(elem.nom||elem.ty
 function addMenu(){S.menuiseries.push({type:'',cadre:'',uw:'',surface:'',orient:'',etanch:'',obs:'',vetu:'',perf:''});save();render();}
 function setMenu(i,k,v){
   S.menuiseries[i][k]=v;
-  if(k==='vitrage'||k==='cadre'){
-    const m=S.menuiseries[i];
-    const uw=lookupUw(m.vitrage,m.cadre);
-    if(uw!==null) m.uw=uw.toFixed(2);
+  // Champs qui influencent le Uw calculé automatiquement :
+  // un re-render est nécessaire pour rafraîchir les valeurs par défaut Ug/Uf/Ψg
+  // affichées dans les placeholders ET le Uw "retenu" calculé.
+  if(k==='vitrage'||k==='cadre'||k==='epaisseur'||k==='remplissage'||k==='ug'||k==='uf'||k==='psi'){
     save();render();
   } else {
     save();
@@ -24184,6 +24338,13 @@ function toggleUsageApp(i,val){
   if(idx>=0)arr.splice(idx,1);else arr.push(val);
   save();render();
 }
+// Stocke la puissance unitaire et le nombre par appareil (sans forcer le cochage)
+function setUsageApp(i,appName,field,value){
+  if(!S.usages[i].app_detail)S.usages[i].app_detail={};
+  if(!S.usages[i].app_detail[appName])S.usages[i].app_detail[appName]={};
+  S.usages[i].app_detail[appName][field]=value;
+  save();
+}
 function setUsageInd(i,type,val){
   if(S.usages[i][type]===val){S.usages[i][type]='';}else{S.usages[i][type]=val;}
   save();render();
@@ -24208,9 +24369,21 @@ function handlePhoto(e,key){
   // Reset input pour pouvoir reprendre la même photo après suppression
   e.target.value='';
 }
+function isMobileDevice(){
+  // Détection grossière mais fiable pour notre besoin : tablette/téléphone ?
+  const ua=(navigator.userAgent||'').toLowerCase();
+  if(/android|iphone|ipad|ipod|mobile|tablet/.test(ua))return true;
+  // iPad iPadOS 13+ s'identifie comme Mac : on s'appuie sur l'écran tactile
+  if(/macintosh/.test(ua) && navigator.maxTouchPoints>1)return true;
+  return false;
+}
 function savePhotoToDevice(file, key){
   // Préférence utilisateur
   if(S.autoSavePhotos===false) return;
+  // Sur PC : ne PAS télécharger automatiquement. Sur PC l'utilisateur sélectionne
+  // sa photo depuis ses fichiers, elle est déjà sur disque. Téléchargement réservé
+  // au mobile/tablette pour servir de filet de sécurité après prise photo caméra.
+  if(!isMobileDevice()) return;
   try{
     // Nom de fichier descriptif : Site_Cle_horodatage
     const siteName=(S.site && S.site.nom||'Visite').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,30);
@@ -24438,6 +24611,8 @@ function resetState(){
   if(!confirm('Effacer ce relevé et recommencer à zéro ?\n\nL\'application reviendra à l\'écran d\'accueil pour démarrer un nouveau relevé.'))return;
   S=fresh();
   localStorage.removeItem(SK);
+  // Vider aussi les photos dans IndexedDB
+  idbClear().catch(()=>{});
   // Revenir à l'écran d'accueil
   SETUP_DONE=false;
   // Détacher la sauvegarde fichier (l'ancien .json ne correspond plus au nouveau relevé)
@@ -24456,19 +24631,69 @@ function exportCSV(){
     ['Date',S.site.date],['Auditeur',S.site.auditeur],
     ['Surface',S.site.surface+' m²'],['Année',S.site.annee],['Notes',S.site.notes],
     [],['PAROIS — U-VALUES'],
-    ['Zone','Matériau','Ép.(cm)','Isolant','Ép.iso(cm)','U(W/m²·K)','Performance','Vétusté','Perf.','Observations'],
+    ['Zone','Matériau','Ép.(cm)','Isolant','Ép.iso(cm)','U(W/m²·K)','Performance','Vétusté','Perf.','Remarques'],
   ];
   // parois handled above
-  rows.push([],['MENUISERIES'],['Type','Cadre','Uw','Surface(m²)','Orient.','Étanchéité','Vétusté','Perf.','Observations']);
-  S.menuiseries.forEach(m=>rows.push([m.type,m.cadre,m.uw,m.surface,m.orient,m.etanch,m.vetu||'',m.perf||'',m.obs]));
+  rows.push([],['MENUISERIES'],['Type','Cadre','Uw','Surface(m²)','Orient.','Étanchéité','Vétusté','Perf.','Remarques']);
+  S.menuiseries.forEach(m=>rows.push([m.type,m.cadre,getUw(m),m.surface,m.orient,m.etanch,m.vetu||'',m.perf||'',m.obs]));
   rows.push([],['CVC & ECS']);
   const c=S.cvc;
   if(c.chauffage.type)rows.push(['Chauffage',c.chauffage.type,c.chauffage.annee||'',c.chauffage.puissance?c.chauffage.puissance+'kW':'',c.chauffage.rendement?c.chauffage.rendement+'%':'',c.chauffage.vetu||'',c.chauffage.perf||'']);
   if(c.ecs.type)rows.push(['ECS',c.ecs.type,c.ecs.energie||'',c.ecs.volume?c.ecs.volume+'L':'',c.ecs.vetu||'',c.ecs.perf||'']);
   if(c.ventilation.type)rows.push(['Ventilation',c.ventilation.type,c.ventilation.debit?c.ventilation.debit+'m³/h':'',c.ventilation.vetu||'',c.ventilation.perf||'']);
-  rows.push([],['ÉCLAIRAGE'],['Zone','Localisation','Int/Ext','Luminaires','Source','Régulation','Vétusté','Perf.','Observations']);
+  rows.push([],['ÉCLAIRAGE'],['Zone','Localisation','Int/Ext','Luminaires','Source','Régulation','Vétusté','Perf.','Remarques']);
   S.eclairage.forEach(e=>rows.push([e.nom||e.zone||'',e.localisation||'',e.int_ext||'',(e.luminaires||[]).join(' | '),e.type||'',e.detect||'',e.vetu||'',e.perf||'',e.obs||'']));
-  rows.push([],['USAGES SPÉCIFIQUES'],['Usage','Localisation','Catégorie','Appareils','Marque','Modèle','Vétusté','Perf.','Observations']);
+  rows.push([],['USAGES SPÉCIFIQUES'],['Usage','Localisation','Catégorie','Appareils','Marque','Modèle','Vétusté','Perf.','Remarques']);
+  S.usages.forEach(u=>rows.push([u.nom||'',u.localisation||'',u.label||u.type_id||'',(u.appareils||[]).join(' | '),u.marque||'',u.modele||'',u.vetu||'',u.perf||'',u.obs||'']));
+  // Questions/réponses dans le CSV
+  const qaC=S.questions_answers||{};
+  if(Object.values(qaC).some(v=>v&&v.trim())){
+    rows.push([],['QUESTIONS POSEES SUR SITE']);
+    rows.push([],['-- Technicien / exploitant --']);
+    QUESTIONS_TECH.forEach(sec=>{
+      let secHas=sec.items.some(it=>qaC[it.id]&&qaC[it.id].trim());
+      if(!secHas)return;
+      rows.push([sec.section]);
+      sec.items.forEach(it=>{if(qaC[it.id]&&qaC[it.id].trim()){rows.push([it.q,qaC[it.id]]);}});
+    });
+    rows.push([],['-- Usagers --']);
+    QUESTIONS_USR.forEach(sec=>{
+      let secHas=sec.items.some(it=>qaC[it.id]&&qaC[it.id].trim());
+      if(!secHas)return;
+      rows.push([sec.section]);
+      sec.items.forEach(it=>{if(qaC[it.id]&&qaC[it.id].trim()){rows.push([it.q,qaC[it.id]]);}});
+    });
+  }
+  if(S.notes_generales && S.notes_generales.trim()){
+    rows.push([],['NOTES DE VISITE']);
+    S.notes_generales.split('\n').forEach(line=>rows.push([line]));
+  }
+  const csv=rows.map(r=>r.map(v=>'"'+(v||'').toString().replace(/"/g,'""')+'"').join(',')).join('\n');
+  dl('\uFEFF'+csv,(S.site.nom||'audit')+'_releve_'+S.site.date+'.csv','text/csv;charset=utf-8;');
+  toast('CSV exporté');
+}
+
+/* WORD EXPORT */
+function exportCSV(){
+  const rows=[
+    ['AUDIT ÉNERGÉTIQUE — RELEVÉ TERRAIN'],
+    ['Site',S.site.nom],['Type',S.site.type],['Adresse',S.site.adresse],
+    ['Date',S.site.date],['Auditeur',S.site.auditeur],
+    ['Surface',S.site.surface+' m²'],['Année',S.site.annee],['Notes',S.site.notes],
+    [],['PAROIS — U-VALUES'],
+    ['Zone','Matériau','Ép.(cm)','Isolant','Ép.iso(cm)','U(W/m²·K)','Performance','Vétusté','Perf.','Remarques'],
+  ];
+  // parois handled above
+  rows.push([],['MENUISERIES'],['Type','Cadre','Uw','Surface(m²)','Orient.','Étanchéité','Vétusté','Perf.','Remarques']);
+  S.menuiseries.forEach(m=>rows.push([m.type,m.cadre,getUw(m),m.surface,m.orient,m.etanch,m.vetu||'',m.perf||'',m.obs]));
+  rows.push([],['CVC & ECS']);
+  const c=S.cvc;
+  if(c.chauffage.type)rows.push(['Chauffage',c.chauffage.type,c.chauffage.annee||'',c.chauffage.puissance?c.chauffage.puissance+'kW':'',c.chauffage.rendement?c.chauffage.rendement+'%':'',c.chauffage.vetu||'',c.chauffage.perf||'']);
+  if(c.ecs.type)rows.push(['ECS',c.ecs.type,c.ecs.energie||'',c.ecs.volume?c.ecs.volume+'L':'',c.ecs.vetu||'',c.ecs.perf||'']);
+  if(c.ventilation.type)rows.push(['Ventilation',c.ventilation.type,c.ventilation.debit?c.ventilation.debit+'m³/h':'',c.ventilation.vetu||'',c.ventilation.perf||'']);
+  rows.push([],['ÉCLAIRAGE'],['Zone','Localisation','Int/Ext','Luminaires','Source','Régulation','Vétusté','Perf.','Remarques']);
+  S.eclairage.forEach(e=>rows.push([e.nom||e.zone||'',e.localisation||'',e.int_ext||'',(e.luminaires||[]).join(' | '),e.type||'',e.detect||'',e.vetu||'',e.perf||'',e.obs||'']));
+  rows.push([],['USAGES SPÉCIFIQUES'],['Usage','Localisation','Catégorie','Appareils','Marque','Modèle','Vétusté','Perf.','Remarques']);
   S.usages.forEach(u=>rows.push([u.nom||'',u.localisation||'',u.label||u.type_id||'',(u.appareils||[]).join(' | '),u.marque||'',u.modele||'',u.vetu||'',u.perf||'',u.obs||'']));
   // Questions/réponses dans le CSV
   const qaC=S.questions_answers||{};
@@ -24502,13 +24727,13 @@ function exportCSV(){
 async function exportWord(){
   if(typeof docx==='undefined'){toast('Bibliothèque non disponible');return;}
   const {Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,
-    HeadingLevel,WidthType,BorderStyle,ShadingType,ImageRun,AlignmentType,VerticalAlign}=docx;
+    HeadingLevel,WidthType,BorderStyle,ShadingType,ImageRun,AlignmentType,VerticalAlign,TableLayoutType}=docx;
 
   toast('Génération du rapport Word…',8000);
 
-  const TW=9360;
-  const bdr={style:BorderStyle.SINGLE,size:4,color:'CCCCCC'};
-  const bdrH={style:BorderStyle.SINGLE,size:6,color:'CCCCCC'};
+  const TW=10204;
+  const bdr={style:BorderStyle.SINGLE,size:12,color:'000000'};
+  const bdrH={style:BorderStyle.SINGLE,size:12,color:'000000'};
   const bdrNone={style:BorderStyle.NONE,size:0,color:'FFFFFF'};
   const allBorders={top:bdr,bottom:bdr,left:bdr,right:bdr};
   const headBorders={top:bdrH,bottom:bdrH,left:bdrH,right:bdrH};
@@ -24516,12 +24741,44 @@ async function exportWord(){
   const cellMarg={top:70,bottom:70,left:110,right:110};
 
   function spacer(n=1){return new Paragraph({spacing:{after:n*100},children:[new TextRun('')]});}
+  // spacerTiny : très petit espace entre éléments, juste un retour à la ligne
+  function spacerTiny(){return new Paragraph({spacing:{before:0,after:0,line:120,lineRule:'exact'},children:[new TextRun({text:'',font:'Calibri',size:8})]});}
   function pgBreak(){return new Paragraph({pageBreakBefore:true,children:[new TextRun('')]});}
-  function h1(text){return new Paragraph({spacing:{before:0,after:200},children:[new TextRun({text,font:'Arial',size:32,bold:true,color:'1C1C1A'})]});}
-  function h2(text){return new Paragraph({spacing:{before:200,after:100},border:{bottom:{style:BorderStyle.SINGLE,size:4,color:'B8C4D8'}},children:[new TextRun({text,font:'Arial',size:26,bold:true,color:'1C1C1A'})]});}
-  function para(text,opts={}){return new Paragraph({spacing:{after:80},children:[new TextRun({text:String(text||''),font:'Arial',size:20,...opts})]});}
+  function h1(text){return new Paragraph({spacing:{before:0,after:200},children:[new TextRun({text,font:'Calibri',size:32,bold:true,color:'1C1C1A'})]});}
+  function h2(text){return new Paragraph({spacing:{before:200,after:100},border:{bottom:{style:BorderStyle.SINGLE,size:4,color:'B8C4D8'}},children:[new TextRun({text,font:'Calibri',size:26,bold:true,color:'1C1C1A'})]});}
+  function para(text,opts={}){return new Paragraph({spacing:{after:80},children:[new TextRun({text:String(text||''),font:'Calibri',size:24,...opts})]});}
 
   function b64toArr(src){const b=atob(src.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+
+  // Helper pour texte surligné en jaune fluo (mode "highlight" Word)
+  // Sert pour les placeholders à remplir manuellement (COMETH, etc.)
+  function highlightRun(text,opts={}){
+    return new TextRun({
+      text:String(text||''),
+      font:opts.font||'Calibri',
+      size:opts.size||20,
+      bold:opts.bold||false,
+      color:opts.color||'1C1C1A',
+      highlight:'yellow', // surlignage jaune Word natif
+    });
+  }
+
+  // Helper : Remarques en texte libre (PAS dans une case/table)
+  // Format : "Remarques :" en gras + souligné, retour à la ligne, phrase dessous.
+  // Retourne [] si pas d'observation.
+  function obsTable(obs){
+    if(!obs)return [];
+    return [
+      // Petit espace avant
+      new Paragraph({spacing:{before:120,after:0},children:[
+        new TextRun({text:'Remarques :',font:'Calibri',size:24,bold:true,underline:{},color:'000000'}),
+      ]}),
+      // Phrase en dessous, retour à la ligne simple, espace minimal après
+      new Paragraph({spacing:{before:0,after:60},children:[
+        new TextRun({text:String(obs),font:'Calibri',size:24,color:'1C1C1A'}),
+      ]}),
+    ];
+  }
 
   // Cache des photos prétraitées : { 'key|idx' : {data:dataURL_jpeg, w:natW, h:natH, isPng:bool} }
   const photoCache={};
@@ -24622,30 +24879,30 @@ async function exportWord(){
   }
   function makeCheckmark(val,size){
     const src=val==='green'?CK_VERT:val==='orange'?CK_ORANGE:val==='red'?CK_ROUGE:null;
-    if(!src)return new TextRun({text:'—',font:'Arial',size:20,color:'AAAAAA'});
+    if(!src)return new TextRun({text:'—',font:'Calibri',size:24,color:'AAAAAA'});
     try{return new ImageRun({data:b64toArr(src),transformation:{width:size,height:size},type:'png'});}
-    catch(e){return new TextRun({text:'?',font:'Arial',size:20});}
+    catch(e){return new TextRun({text:'?',font:'Calibri',size:24});}
   }
 
   function cell(txt,w,opts={}){
     return new TableCell({borders:allBorders,margins:cellMarg,width:{size:w,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,
       shading:opts.bg?{fill:opts.bg,type:ShadingType.CLEAR}:undefined,
       children:[new Paragraph({alignment:opts.center?AlignmentType.CENTER:AlignmentType.LEFT,
-        children:[new TextRun({text:String(txt||'—'),font:'Arial',size:opts.size||20,bold:opts.bold||false,color:opts.color||'1C1C1A'})]})]});
+        children:[new TextRun({text:String(txt||'—'),font:'Calibri',size:opts.size||20,bold:opts.bold||false,color:opts.color||'1C1C1A'})]})]});
   }
   function hCell(txt,w){
     return new TableCell({borders:headBorders,margins:cellMarg,width:{size:w,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,
       shading:{fill:'DBE2F4',type:ShadingType.CLEAR},
-      children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:String(txt),font:'Arial',size:20,bold:true,color:'1C1C1A'})]})]});
+      children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:String(txt),font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]});
   }
   function labelCell(txt,w){
     return new TableCell({borders:allBorders,margins:cellMarg,width:{size:w,type:WidthType.DXA},
       shading:{fill:'F0F3F9',type:ShadingType.CLEAR},
-      children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:String(txt),font:'Arial',size:18,color:'5F5E5A'})]})]});
+      children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:String(txt),font:'Calibri',size:24,color:'000000'})]})]});
   }
   function valCell(txt,w){
     return new TableCell({borders:allBorders,margins:cellMarg,width:{size:w,type:WidthType.DXA},
-      children:[new Paragraph({children:[new TextRun({text:String(txt||'—'),font:'Arial',size:20,color:'1C1C1A'})]})]});
+      children:[new Paragraph({children:[new TextRun({text:String(txt||'—'),font:'Calibri',size:24,color:'1C1C1A'})]})]});
   }
   function ckCell(val,w,rowSpan){
     return new TableCell({rowSpan,borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
@@ -24655,240 +24912,350 @@ async function exportWord(){
   }
 
   // CEE thresholds
-  const CEE_R={'Mur opaque':3.7,'Plancher haut':7.0,'Plancher bas':3.0,'Plancher intermédiaire':3.0};
-  const CEE_UW=1.3;
+  // ═══ VALEURS DE RÉFÉRENCE CEE ═══
+  // R et Uw conformes au référentiel CEE (logement/tertiaire selon le cas)
+  // Sources : fiches CEE BAR-EN / BAT-EN
+  function isLogement(typeBat){
+    if(!typeBat)return true; // par défaut on considère logement
+    const t=String(typeBat).toLowerCase();
+    return t.includes('maison')||t.includes('logement')||t.includes('résidence')||t.includes('foyer')||t.includes('mixte');
+  }
+  const _isLog=isLogement((S.site&&S.site.type)||'');
+  // Valeurs R CEE (m².K/W) selon catégorie + sous-type
+  function getCeeR(catLabel,sousType){
+    const c=String(catLabel||'').toLowerCase();
+    const s=String(sousType||'').toLowerCase();
+    if(c.includes('mur'))return 3.7;
+    if(c.includes('plancher bas'))return 3.0;
+    if(c.includes('plancher haut')||c.includes('toiture')){
+      if(s.includes('terrasse'))return 4.5;
+      if(s.includes('rampant'))return 6.0;
+      if(s.includes('comble'))return _isLog?7.0:6.0;
+      if(s.includes('local non chauffé'))return _isLog?7.0:6.0; // assimilé combles
+      return _isLog?7.0:6.0; // défaut prudent
+    }
+    return null;
+  }
+  // Valeurs Uw CEE (W/m².K) selon type de menuiserie
+  function getCeeUw(menuType){
+    // CEE Uw : 1.5 W/m².K pour tous types de menuiserie
+    return 1.5;
+  }
+  // Anciennes constantes — conservées pour la compatibilité (CSV, etc.)
+  const CEE_R={'Mur opaque':3.7,'Plancher haut':_isLog?7.0:6.0,'Plancher bas':3.0,'Plancher intermédiaire':3.0};
+  const CEE_UW=1.5;
 
   // Prétraitement des photos : décodage natif, recompression JPEG, dimensions natives.
   // Effectué une seule fois avant de construire le document, pour que makeImg respecte le ratio.
   await prepareWordPhotos();
 
-  // ═══ PAROI CARD — image 2 layout ═══
-  // Title bar (salmon) | element name (blue-grey) | Vétusté | Perf.
-  // Large empty rectangle (placeholder for logiciel screenshot) | Vétusté rowspan | Perf. rowspan
-  // Bottom band: R isolant | R CEE | CEE status
-      function paroisCard(catLabel, elemName, photoKey, surface, rv, perf, vetu, ceeKey, obs){
-    const photoData=(S.photos[photoKey]||[])[0];
-    const ceeR=CEE_R[ceeKey]||null;
-    const meetsCEE=rv!==null&&ceeR!==null?rv>=ceeR:null;
-    const ceeText=meetsCEE===null?'':meetsCEE?'Respecte les criteres CEE':'Ne respecte pas les criteres CEE';
-    const ceeColor=meetsCEE===false?'C0392B':meetsCEE===true?'3B6D11':'888888';
-    const CL=6560; const CV=650; const CP=650;
+  // ═══ PAROI CARD ═══
+  // Bandeau titre (saumon) | nom élément (bleu-gris) | Vétusté | Perf.
+  // Filigrane "remplacer avec screen cometh" en lieu et place de la photo.
+  // Bandeau R : "R : entrer les valeurs de l'isolant renseigné sur COMETH" (surligné jaune)
+      function paroisCard(catLabel, elemName, photoKey, surface, rv, perf, vetu, ceeKey, obs, localisation, sousType){
+    const ceeR=getCeeR(ceeKey,sousType);
+    const CL=8004; const CV=1100; const CP=1100;
     const CW=CL+CV+CP;
+    // Marges compactes propres aux parois (cible : 2 parois par page A4)
+    // On réduit la hauteur des lignes titre/nom/loc/R sans toucher au filigrane COMETH
+    const cellMargCompact={top:30,bottom:30,left:110,right:110};
     const trows=[];
-    // Row 0: title salmon
-    trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:headBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'FEE4D7',type:ShadingType.CLEAR},
-      children:[new Paragraph({alignment:AlignmentType.CENTER,
-        children:[new TextRun({text:"Caracteristiques de l'enveloppe",font:'Arial',size:22,bold:true,color:'1C1C1A'})]})]
-    })]}));
-    // Row 1: element name blue-grey + V/P headers
+    // Row 0 : "Caractéristiques de l'enveloppe" (saumon, col principale) | "Vétusté" (saumon) | "Perf." (saumon)
     trows.push(new TableRow({children:[
-      new TableCell({borders:allBorders,margins:cellMarg,width:{size:CL,type:WidthType.DXA},
+      new TableCell({borders:headBorders,margins:cellMargCompact,width:{size:CL,type:WidthType.DXA},
+        shading:{fill:'FEE4D7',type:ShadingType.CLEAR},
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:"Caractéristiques de l'enveloppe",font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
+      }),
+      new TableCell({borders:headBorders,margins:cellMargCompact,width:{size:CV,type:WidthType.DXA},
+        shading:{fill:'FEE4D7',type:ShadingType.CLEAR},verticalAlign:VerticalAlign.CENTER,
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:'Vétusté',font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
+      }),
+      new TableCell({borders:headBorders,margins:cellMargCompact,width:{size:CP,type:WidthType.DXA},
+        shading:{fill:'FEE4D7',type:ShadingType.CLEAR},verticalAlign:VerticalAlign.CENTER,
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:'Perf.',font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
+      }),
+    ]}));
+    // Row 1 : nom élément (bleu pâle) | ckCells V/P (rowspan 2 → couvre Row 1 + Row 2)
+    trows.push(new TableRow({children:[
+      new TableCell({borders:allBorders,margins:cellMargCompact,width:{size:CL,type:WidthType.DXA},
         shading:{fill:'DBE2F4',type:ShadingType.CLEAR},
         children:[new Paragraph({alignment:AlignmentType.CENTER,
-          children:[new TextRun({text:elemName||'-',font:'Arial',size:22,bold:true,color:'1C1C1A'})]})]
+          children:[new TextRun({text:elemName||'—',font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
       }),
-      hCell('Vetuste',CV),hCell('Perf.',CP),
+      ckCell(vetu,CV,2),ckCell(perf,CP,2),
     ]}));
-    // Row 2: placeholder/photo + ck cells
-    const allPhotos=buildPhotosParagraphs(photoKey,390,260);
-    const imgContent=allPhotos
-      ?allPhotos
-      :[new Paragraph({spacing:{before:800,after:800},alignment:AlignmentType.CENTER,
-          children:[new TextRun({text:'[ Zone reservee - coller le schema du logiciel ]',
-            font:'Arial',size:18,color:'CCCCCC',italics:true})]})];
+    // Row 2 : filigrane COMETH (à la place de la photo) — ckCells déjà couverts par rowspan
+    // Grand espace blanc pour permettre de coller le schéma COMETH (cible : 2 parois par page A4)
+    const filigraneContent=[
+      new Paragraph({spacing:{before:1900,after:1900},alignment:AlignmentType.CENTER,
+        children:[highlightRun('zone réservée pour les schémas COMETH',{size:24,bold:true,color:'1C1C1A'})]}),
+    ];
     trows.push(new TableRow({children:[
       new TableCell({borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
-        width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:imgContent}),
-      ckCell(vetu,CV,1),ckCell(perf,CP,1),
+        width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:filigraneContent}),
     ]}));
-    // Row 3: R isolant + R CEE + CEE status
-    const rStr=rv!==null?rv.toFixed(2):'-';
-    trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'F5F7FB',type:ShadingType.CLEAR},
-      children:[
-        new Paragraph({spacing:{after:30},children:[
-          new TextRun({text:'R isolant :   ',font:'Arial',size:20,bold:true}),
-          new TextRun({text:rStr+'  m2.K/W',font:'Arial',size:20}),
-          new TextRun({text:'               ',font:'Arial',size:20}),
-          new TextRun({text:ceeText,font:'Arial',size:20,bold:true,color:ceeColor}),
+    // Table principale (sans bandeau R, sans observations)
+    const mainTable=new Table({width:{size:TW,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[CL,CV,CP],rows:trows});
+    // Encadré Localisation (juste au-dessus du bandeau R) — bordures noires, pleine largeur
+    const locTable=new Table({
+      width:{size:TW,type:WidthType.DXA},
+      layout:TableLayoutType.FIXED,
+      columnWidths:[TW],
+      rows:[new TableRow({children:[
+        new TableCell({borders:allBorders,margins:{top:30,bottom:30,left:200,right:200},
+          width:{size:TW,type:WidthType.DXA},
+          shading:{fill:'F5F7FB',type:ShadingType.CLEAR},
+          verticalAlign:VerticalAlign.CENTER,
+          children:[new Paragraph({children:[
+            new TextRun({text:'Localisation : ',font:'Calibri',size:24,bold:true,color:'000000'}),
+            new TextRun({text:String(localisation||'—'),font:'Calibri',size:24,color:'1C1C1A'}),
+          ]})]
+        }),
+      ]})]
+    });
+    // Bandeau R / R CEE : 2 encadrés noirs accolés (pas de gap)
+    // Encadré 1 : labels (R isolant, R CEE)
+    // Encadré 2 : valeurs + phrase CEE (sans bordure interne entre valeurs et phrase)
+    const R_C1=2200; const R_C2=2200; const R_C3=TW-R_C1-R_C2; // labels | valeurs | phrase
+    const cellMargR={top:30,bottom:30,left:200,right:200}; // marges compactes pour bandeau R
+    const noBdrR={style:BorderStyle.NONE,size:0,color:'FFFFFF'};
+    // Encadré 1 (col 1) : bordures externes complètes — pas de bordure horizontale interne entre les 2 lignes
+    const rBdrC1Top={top:bdr,bottom:noBdrR,left:bdr,right:bdr};
+    const rBdrC1Bot={top:noBdrR,bottom:bdr,left:bdr,right:bdr};
+    // Encadré 2 (col 2 + col 3) : bordures externes, pas de bordure interne entre val et phrase, pas de bordure entre lignes
+    // Col 2 (valeurs) : top, bottom externes ; left=noBdr (sinon double avec col 1 right) ; right=noBdr (pas de barre avec col 3)
+    const rBdrC2Top={top:bdr,bottom:noBdrR,left:noBdrR,right:noBdrR};
+    const rBdrC2Bot={top:noBdrR,bottom:bdr,left:noBdrR,right:noBdrR};
+    // Col 3 (phrase rowspan 2) : top, bottom, right ; left=noBdr (pas de barre avec col 2)
+    const rBdrC3={top:bdr,bottom:bdr,left:noBdrR,right:bdr};
+    const rTable=new Table({
+      width:{size:TW,type:WidthType.DXA},
+      layout:TableLayoutType.FIXED,
+      columnWidths:[R_C1,R_C2,R_C3],
+      rows:[
+        // Ligne 1 : "R isolant :" | placeholder COMETH | phrase comparaison (rowspan 2)
+        new TableRow({children:[
+          new TableCell({borders:rBdrC1Top,margins:cellMargR,width:{size:R_C1,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[
+              new TextRun({text:'R isolant :',font:'Calibri',size:24,bold:true,color:'000000'})
+            ]})]}),
+          new TableCell({borders:rBdrC2Top,margins:cellMargR,width:{size:R_C2,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({children:[
+              highlightRun("valeurs COMETH",{size:24})
+            ]})]}),
+          new TableCell({rowSpan:2,borders:rBdrC3,margins:cellMargR,width:{size:R_C3,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({alignment:AlignmentType.CENTER,children:[
+              highlightRun('Comparaison CEE à compléter',{size:24,bold:true,color:'1C1C1A'})
+            ]})]}),
         ]}),
-        new Paragraph({children:[
-          new TextRun({text:'R CEE :      ',font:'Arial',size:20,bold:true}),
-          new TextRun({text:ceeR?ceeR+' m2.K/W':'-',font:'Arial',size:20}),
+        // Ligne 2 : "R CEE :" | valeur R CEE
+        new TableRow({children:[
+          new TableCell({borders:rBdrC1Bot,margins:cellMargR,width:{size:R_C1,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[
+              new TextRun({text:'R CEE :',font:'Calibri',size:24,bold:true,color:'000000'})
+            ]})]}),
+          new TableCell({borders:rBdrC2Bot,margins:cellMargR,width:{size:R_C2,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({children:[
+              new TextRun({text:ceeR?ceeR+' m².K/W':'—',font:'Calibri',size:24,color:'1C1C1A'})
+            ]})]}),
         ]}),
       ]
-    })]}));
-    // Row 4: Observations
-    if(obs){trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'FAFAF8',type:ShadingType.CLEAR},
-      children:[new Paragraph({children:[
-        new TextRun({text:'Observations : ',font:'Arial',size:18,bold:true,color:'5F5E5A'}),
-        new TextRun({text:String(obs),font:'Arial',size:18,color:'3A3A38'}),
-      ]})]
-    })]}));}
-    return [new Table({width:{size:TW,type:WidthType.DXA},columnWidths:[CL,CV,CP],rows:trows}),spacer()];
+    });
+    // Card + localisation + bandeau R + observations détachée
+    return [mainTable, locTable, rTable, ...obsTable(obs), spacerTiny()];
   }
 
-  // MENUISERIE CARD: bandeau infos + grande photo centree
-      function menuiserieCard(elemName, photoKey, vitrage, cadre, ug, uf, uw, surface, nb, hauteur, largeur, epaisseur_v, localisation, obs, perf, vetu){
-    const photoData=(S.photos[photoKey]||[])[0];
+  // MENUISERIE CARD : photo à gauche + infos à droite (style genericCard) + bandeau Uw en dessous
+      function menuiserieCard(elemName, photoKey, m, uw, obs, perf, vetu){
     const uwVal=uw?parseFloat(uw):null;
-    const meetsCEE=uwVal!==null?uwVal<=CEE_UW:null;
-    const ceeText=meetsCEE===null?'':meetsCEE?'Respecte les criteres CEE':'Ne respecte pas les criteres CEE';
+    const ceeUw=getCeeUw(m.type);
+    const meetsCEE=uwVal!==null?uwVal<=ceeUw:null;
+    const ceeText=meetsCEE===null?'':meetsCEE?'Respecte les critères CEE':'Ne respecte pas les critères CEE';
     const ceeColor=meetsCEE===false?'C0392B':meetsCEE===true?'3B6D11':'888888';
-    const CV=650; const CP=650;
-    const CMAIN=TW-CV-CP; // full width minus checkmarks
-    const CW=TW;
-    const trows=[];
 
-    // Row 0: title salmon
-    trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:headBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'FEE4D7',type:ShadingType.CLEAR},
-      children:[new Paragraph({alignment:AlignmentType.CENTER,
-        children:[new TextRun({text:'Menuiseries - '+elemName,font:'Arial',size:22,bold:true,color:'1C1C1A'})]})]
-    })]}));
+    // Construction des lignes d'infos (sans Dimensions)
+    const rows=[
+      m.type&&{label:'Type menuiserie :',value:m.type},
+      m.vitrage&&{label:'Type vitrage :',value:m.vitrage},
+      m.epaisseur&&{label:"Lame d'air :",value:m.epaisseur+' mm'},
+      m.remplissage&&{label:'Remplissage :',value:m.remplissage},
+      m.cadre&&{label:'Cadre :',value:m.cadre},
+      m.fermeture&&{label:'Fermeture :',value:m.fermeture},
+      m.occultation_ext&&{label:'Occult. ext. :',value:m.occultation_ext+(m.mat_occultation_ext?' ('+m.mat_occultation_ext+')':'')},
+      m.occultation_int&&{label:'Occult. int. :',value:m.occultation_int+(m.mat_occultation_int?' ('+m.mat_occultation_int+')':'')},
+      m.etanch&&{label:'Étanchéité :',value:m.etanch},
+      m.nb&&{label:'Nombre :',value:m.nb},
+      m.localisation&&{label:'Localisation :',value:m.localisation},
+    ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
+    if(!rows.length) rows.push({label:'Localisation :',value:m.localisation||'—'});
 
-    // Row 1: single-phrase info bandeau + V/P headers (rowspan 2 for ck cells)
-    // Build the info phrase: "Type de vitrage : X  |  Epaisseur : X mm  |  Cadre : X"
-    const infoPhrase=[
-      vitrage?'Type de vitrage : '+vitrage:null,
-      epaisseur_v?"Lame d'air : "+epaisseur_v+' mm':null,
-      cadre?'Cadre : '+cadre:null,
-    ].filter(Boolean).join('     |     ');
+    // Génère la card photo-gauche / infos-droite via genericCard
+    // On passe obs=null car on veut le bandeau Uw entre la card et les observations
+    // Titre saumon = juste "Menuiseries" (le nom apparaît dans l'encadré bleu en dessous)
+    const titre='Menuiseries';
+    const parts=genericCard(titre,elemName,photoKey,'','',perf,vetu,rows,null);
 
-    trows.push(new TableRow({children:[
-      new TableCell({borders:allBorders,margins:cellMarg,
-        width:{size:CMAIN,type:WidthType.DXA},
-        shading:{fill:'DBE2F4',type:ShadingType.CLEAR},
-        children:[new Paragraph({children:[
-          new TextRun({text:infoPhrase||'-',font:'Arial',size:20,color:'1C1C1A'})
-        ]})]
-      }),
-      hCell('Vetuste',CV),
-      hCell('Perf.',CP),
-    ]}));
-
-    // Row 2: large photo full width + ck cells
-    const allPhotosM=buildPhotosParagraphs(photoKey,430,310);
-    const photoContent=allPhotosM
-      ?allPhotosM
-      :[new Paragraph({spacing:{before:500,after:500},alignment:AlignmentType.CENTER,
-          children:[new TextRun({text:'Photo non disponible',font:'Arial',size:20,color:'CCCCCC',italics:true})]})];
-
-    trows.push(new TableRow({children:[
-      new TableCell({borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
-        width:{size:CMAIN,type:WidthType.DXA},
-        verticalAlign:VerticalAlign.CENTER,children:photoContent}),
-      ckCell(vetu,CV,1),
-      ckCell(perf,CP,1),
-    ]}));
-
-    // Row 3: Localisation band
-    if(localisation){trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'F0F3F9',type:ShadingType.CLEAR},
-      children:[new Paragraph({children:[
-        new TextRun({text:'Localisation : ',font:'Arial',size:19,bold:true,color:'5F5E5A'}),
-        new TextRun({text:String(localisation),font:'Arial',size:19,color:'1C1C1A'}),
-      ]})]
-    })]}));}
-
-    // Row 4: Uw + CEE band
-    trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'F5F7FB',type:ShadingType.CLEAR},
-      children:[
-        new Paragraph({spacing:{after:30},children:[
-          new TextRun({text:'Uw : ',font:'Arial',size:20,bold:true}),
-          new TextRun({text:(uw||'-')+'  W/m2.K',font:'Arial',size:20}),
-          new TextRun({text:'          ',font:'Arial',size:20}),
-          new TextRun({text:ceeText,font:'Arial',size:20,bold:true,color:ceeColor}),
+    // Bandeau Uw + critère CEE (collé sous la card)
+    // Bandeau Uw + critère CEE : 2 encadrés noirs accolés (pas de gap)
+    // Encadré 1 : labels (Uw, Uw CEE)
+    // Encadré 2 : valeurs + phrase CEE (sans bordure interne)
+    const UW_C1=2200; const UW_C2=2200; const UW_C3=TW-UW_C1-UW_C2; // labels | valeurs | phrase
+    const cellMargUw={top:50,bottom:50,left:200,right:200}; // gap vertical réduit
+    const noBdrU={style:BorderStyle.NONE,size:0,color:'FFFFFF'};
+    const uBdrC1Top={top:bdr,bottom:noBdrU,left:bdr,right:bdr};
+    const uBdrC1Bot={top:noBdrU,bottom:bdr,left:bdr,right:bdr};
+    const uBdrC2Top={top:bdr,bottom:noBdrU,left:noBdrU,right:noBdrU};
+    const uBdrC2Bot={top:noBdrU,bottom:bdr,left:noBdrU,right:noBdrU};
+    const uBdrC3={top:bdr,bottom:bdr,left:noBdrU,right:bdr};
+    const uwTable=new Table({
+      width:{size:TW,type:WidthType.DXA},
+      layout:TableLayoutType.FIXED,
+      columnWidths:[UW_C1,UW_C2,UW_C3],
+      rows:[
+        // Ligne 1 : "Uw :" | valeur Uw | phrase CEE (rowspan 2)
+        new TableRow({children:[
+          new TableCell({borders:uBdrC1Top,margins:cellMargUw,width:{size:UW_C1,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[
+              new TextRun({text:'Uw :',font:'Calibri',size:24,bold:true,color:'000000'})
+            ]})]}),
+          new TableCell({borders:uBdrC2Top,margins:cellMargUw,width:{size:UW_C2,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({children:[
+              new TextRun({text:(uw||'—')+' W/m².K',font:'Calibri',size:24,color:'1C1C1A'})
+            ]})]}),
+          new TableCell({rowSpan:2,borders:uBdrC3,margins:cellMargUw,width:{size:UW_C3,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({alignment:AlignmentType.CENTER,children:[
+              new TextRun({text:ceeText,font:'Calibri',size:24,bold:true,color:ceeColor})
+            ]})]}),
         ]}),
-        new Paragraph({children:[
-          new TextRun({text:'Uw CEE : ',font:'Arial',size:20,bold:true}),
-          new TextRun({text:CEE_UW+' W/m2.K',font:'Arial',size:20}),
+        // Ligne 2 : "Uw CEE :" | valeur Uw CEE
+        new TableRow({children:[
+          new TableCell({borders:uBdrC1Bot,margins:cellMargUw,width:{size:UW_C1,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[
+              new TextRun({text:'Uw CEE :',font:'Calibri',size:24,bold:true,color:'000000'})
+            ]})]}),
+          new TableCell({borders:uBdrC2Bot,margins:cellMargUw,width:{size:UW_C2,type:WidthType.DXA},
+            verticalAlign:VerticalAlign.CENTER,
+            children:[new Paragraph({children:[
+              new TextRun({text:ceeUw+' W/m².K',font:'Calibri',size:24,color:'1C1C1A'})
+            ]})]}),
         ]}),
       ]
-    })]}));
+    });
 
-    // Row 5: Observations
-    if(obs){trows.push(new TableRow({children:[new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'FAFAF8',type:ShadingType.CLEAR},
-      children:[new Paragraph({children:[
-        new TextRun({text:'Observations : ',font:'Arial',size:18,bold:true,color:'5F5E5A'}),
-        new TextRun({text:String(obs),font:'Arial',size:18,color:'3A3A38'}),
-      ]})]
-    })]}));}
-
-    return [new Table({width:{size:TW,type:WidthType.DXA},columnWidths:[CMAIN,CV,CP],rows:trows}),spacer()];
+    // Ordre final : Card (sans obs) → bandeau Uw → table Remarques détachée
+    // parts[0] = Table card, on ignore parts[1...] (spacer)
+    return [parts[0],uwTable,...obsTable(obs),spacerTiny()];
   }
 
-    // ═══ GENERIC CARD for CVC, éclairage, usages, ENR ═══
+    // ═══ GENERIC CARD pour CVC, éclairage, usages, EnR ═══
+  // Refonte : grande photo (300×220) à gauche, infos petites à droite
+  // La catégorie est intégrée au titre, jamais comme ligne d'info
   function genericCard(catLabel, elemName, photoKey, valLabel, valStr, perf, vetu, rows, obs){
-    const photoData=(S.photos[photoKey]||[])[0];
     const nRows=Math.max(rows.length,1);
-    const CL_P=1600; const CL_L=1500; const CL_V=2410;
-    const CV=650; const CP=650;
+    // Colonnes : Photo plus large, labels et valeurs en petit
+    const CL_P=3800; const CL_L=1600; const CL_V=2604;
+    const CV=1100; const CP=1100;
     const CW=CL_P+CL_L+CL_V+CV+CP;
     const trows=[];
 
-    // Title (salmon)
-    trows.push(new TableRow({children:[new TableCell({columnSpan:5,borders:headBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'FEE4D7',type:ShadingType.CLEAR},
-      children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:catLabel,font:'Arial',size:22,bold:true,color:'1C1C1A'})]})]
-    })]}));
-    // Name + headers
+    // Ligne 1 : titre saumon (colspan:3 = photo+label+value) | Vétusté saumon | Perf saumon
     trows.push(new TableRow({children:[
-      new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,width:{size:CL_P+CL_L+CL_V,type:WidthType.DXA},
-        shading:{fill:'DBE2F4',type:ShadingType.CLEAR},
-        children:[new Paragraph({children:[new TextRun({text:elemName||'—',font:'Arial',size:22,bold:true,color:'1C1C1A'})]})]
+      new TableCell({columnSpan:3,borders:headBorders,margins:cellMarg,
+        width:{size:CL_P+CL_L+CL_V,type:WidthType.DXA},
+        shading:{fill:'FEE4D7',type:ShadingType.CLEAR},
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:catLabel,font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
       }),
-      hCell('Vétusté',CV), hCell('Perf.',CP),
+      new TableCell({borders:headBorders,margins:cellMarg,width:{size:CV,type:WidthType.DXA},
+        shading:{fill:'FEE4D7',type:ShadingType.CLEAR},verticalAlign:VerticalAlign.CENTER,
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:'Vétusté',font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
+      }),
+      new TableCell({borders:headBorders,margins:cellMarg,width:{size:CP,type:WidthType.DXA},
+        shading:{fill:'FEE4D7',type:ShadingType.CLEAR},verticalAlign:VerticalAlign.CENTER,
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:'Perf.',font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
+      }),
     ]}));
-    // Content rows
+    // Ligne 2 : nom élément bleu pâle (colspan:3) | ckCells V/P avec rowspan = 1 (nom) + nRows (lignes contenu)
+    const totalRowSpan=1+nRows;
+    trows.push(new TableRow({children:[
+      new TableCell({columnSpan:3,borders:allBorders,margins:cellMarg,
+        width:{size:CL_P+CL_L+CL_V,type:WidthType.DXA},
+        shading:{fill:'DBE2F4',type:ShadingType.CLEAR},
+        children:[new Paragraph({alignment:AlignmentType.CENTER,
+          children:[new TextRun({text:elemName||'—',font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]
+      }),
+      ckCell(vetu,CV,totalRowSpan),
+      ckCell(perf,CP,totalRowSpan),
+    ]}));
+    // Lignes de contenu — photo grande à gauche (rowspan), labels/valeurs en petit
     rows.forEach((row,ri)=>{
       const cells=[];
       if(ri===0){
-        const photosG=buildPhotosParagraphs(photoKey,120,90);
-        cells.push(new TableCell({rowSpan:nRows,borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
+        // Photo grande à gauche
+        const photosG=buildPhotosParagraphs(photoKey,300,220);
+        cells.push(new TableCell({rowSpan:nRows,borders:allBorders,margins:{top:60,bottom:60,left:60,right:60},
           width:{size:CL_P,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,
           children:photosG
             ?photosG
-            :[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'📷',font:'Arial',size:18,color:'CCCCCC'})]})]
+            :[new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:600,after:600},
+                children:[new TextRun({text:'Photo non disponible',font:'Calibri',size:24,color:'CCCCCC',italics:true})]})]
         }));
       }
-      cells.push(labelCell(row.label,CL_L));
-      cells.push(valCell(row.value,CL_V));
-      if(ri===0){cells.push(ckCell(vetu,CV,nRows));cells.push(ckCell(perf,CP,nRows));}
+      // Labels et valeurs en plus petit (16 au lieu de 20)
+      cells.push(new TableCell({borders:allBorders,margins:cellMarg,width:{size:CL_L,type:WidthType.DXA},
+        shading:{fill:'F0F3F9',type:ShadingType.CLEAR},
+        children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:String(row.label),font:'Calibri',size:24,color:'000000'})]})]}));
+      // Valeur : si tableau → un paragraphe par élément (retours à la ligne), sinon une seule ligne
+      const valueParas=Array.isArray(row.value)
+        ? row.value.map(v=>new Paragraph({children:[new TextRun({text:String(v),font:'Calibri',size:24,color:'1C1C1A'})]}))
+        : [new Paragraph({children:[new TextRun({text:String(row.value||'—'),font:'Calibri',size:24,color:'1C1C1A'})]})];
+      cells.push(new TableCell({borders:allBorders,margins:cellMarg,width:{size:CL_V,type:WidthType.DXA},
+        children:valueParas}));
+      // ckCells V/P sont déjà couverts par le rowspan de la ligne 2, on ne les remet pas
       trows.push(new TableRow({children:cells}));
     });
-    // Obs band
-    if(obs) trows.push(new TableRow({children:[new TableCell({columnSpan:5,borders:allBorders,margins:cellMarg,
-      width:{size:CW,type:WidthType.DXA},shading:{fill:'FAFAF8',type:ShadingType.CLEAR},
-      children:[new Paragraph({children:[new TextRun({text:'Observations : ',font:'Arial',size:18,bold:true,color:'5F5E5A'}),
-        new TextRun({text:String(obs),font:'Arial',size:18,color:'3A3A38'})]})]
-    })]}));
-    return [new Table({width:{size:TW,type:WidthType.DXA},columnWidths:[CL_P,CL_L,CL_V,CV,CP],rows:trows}),spacer()];
+    // Table principale + observations en table détachée (juste en dessous)
+    return [
+      new Table({width:{size:TW,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[CL_P,CL_L,CL_V,CV,CP],rows:trows}),
+      ...obsTable(obs),
+      spacerTiny(),
+    ];
   }
 
   // ═══ COVER PAGE ═══
   const cover=[];
   cover.push(spacer(6));
-  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:200},children:[new TextRun({text:'RAPPORT DE VISITE',font:'Arial',size:52,bold:true,color:'2B4D7A'})]}));
-  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:'Audit Énergétique — Relevé terrain',font:'Arial',size:28,color:'5A80B0'})]}));
+  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:200},children:[new TextRun({text:'RAPPORT DE VISITE',font:'Calibri',size:52,bold:true,color:'2B4D7A'})]}));
+  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:'Audit Énergétique — Relevé terrain',font:'Calibri',size:28,color:'5A80B0'})]}));
   cover.push(spacer(3));
-  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:120},children:[new TextRun({text:S.site.nom||'Site non renseigné',font:'Arial',size:40,bold:true,color:'1A3057'})]}));
-  if(S.site.num_affaire) cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:'Affaire n° '+S.site.num_affaire,font:'Arial',size:24,color:'6B6965'})]}));
-  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:[S.site.adresse,S.site.cp,S.site.commune].filter(Boolean).join(' '),font:'Arial',size:22,color:'6B6965'})]}));
+  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:120},children:[new TextRun({text:S.site.nom||'Site non renseigné',font:'Calibri',size:40,bold:true,color:'1A3057'})]}));
+  if(S.site.num_affaire) cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:'Affaire n° '+S.site.num_affaire,font:'Calibri',size:24,color:'6B6965'})]}));
+  cover.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:[S.site.adresse,S.site.cp,S.site.commune].filter(Boolean).join(' '),font:'Calibri',size:24,color:'6B6965'})]}));
   cover.push(spacer(3));
   const metaRows=[['Type',S.site.type||'—'],['Date de visite',S.site.date||'—'],['Auditeur',S.site.auditeur||'—'],['Surface',S.site.surface?S.site.surface+' m²':'—'],['Année construction',S.site.annee||'—'],['Occupants',S.site.nb_occupants||'—']];
   cover.push(new Table({width:{size:5000,type:WidthType.DXA},alignment:AlignmentType.CENTER,columnWidths:[2000,3000],
     rows:metaRows.map(([l,v])=>new TableRow({children:[
-      new TableCell({borders:allBorders,margins:cellMarg,shading:{fill:'E8EEF5',type:ShadingType.CLEAR},width:{size:2000,type:WidthType.DXA},children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:l,font:'Arial',size:20,color:'5F5E5A'})]})]}),
-      new TableCell({borders:allBorders,margins:cellMarg,width:{size:3000,type:WidthType.DXA},children:[new Paragraph({children:[new TextRun({text:v,font:'Arial',size:20,bold:true,color:'1C1C1A'})]})]})
+      new TableCell({borders:allBorders,margins:cellMarg,shading:{fill:'E8EEF5',type:ShadingType.CLEAR},width:{size:2000,type:WidthType.DXA},children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:l,font:'Calibri',size:24,color:'5F5E5A'})]})]}),
+      new TableCell({borders:allBorders,margins:cellMarg,width:{size:3000,type:WidthType.DXA},children:[new Paragraph({children:[new TextRun({text:v,font:'Calibri',size:24,bold:true,color:'1C1C1A'})]})]})
     ]}))
   }));
   cover.push(spacer(4));
-  cover.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'Généré le '+new Date().toLocaleString('fr-FR'),font:'Arial',size:18,color:'AAAAAA'})]}));
+  cover.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'Généré le '+new Date().toLocaleString('fr-FR'),font:'Calibri',size:24,color:'AAAAAA'})]}));
 
   // ═══ CONTENT ═══
   const content=[];
@@ -24905,7 +25272,7 @@ async function exportWord(){
     content.push(h1('Parois opaques'));
     allParoisData.forEach(({d,cat,photoKey})=>{
       const rv=calcR(d.e_paroi,d.mat_paroi,d.e_iso,d.mat_iso);
-      content.push(...paroisCard(cat,d.nom||d.sous_type||'Paroi',photoKey,d.surface||'',rv,d.perf,d.vetu,cat,d.obs));
+      content.push(...paroisCard(cat,d.nom||d.sous_type||'Paroi',photoKey,d.surface||'',rv,d.perf,d.vetu,cat,d.obs,d.localisation,d.sous_type));
     });
   }
 
@@ -24914,63 +25281,135 @@ async function exportWord(){
     content.push(pgBreak());
     content.push(h1('Menuiseries & vitrages'));
     S.menuiseries.forEach((m,i)=>{
-      content.push(...menuiserieCard(m.nom||m.type||('Menuiserie '+(i+1)),'menu_'+i,m.vitrage,m.cadre,m.ug,m.uf,m.uw,m.surface,m.nb,m.hauteur,m.largeur,m.epaisseur,m.localisation,m.obs,m.perf,m.vetu));
+      content.push(...menuiserieCard(m.nom||m.type||('Menuiserie '+(i+1)),'menu_'+i,m,getUw(m),m.obs,m.perf,m.vetu));
     });
   }
 
-  // CHAUFFAGE
+  // Helper : trie un tableau d'items par cat_id selon l'ordre défini.
+  // Retourne un tableau d'objets {item, originalIdx} pour préserver l'index
+  // original (utilisé pour les clés photos type 'ch_3', 've_2', etc.)
+  function sortByCategory(items, catOrder){
+    const order={};
+    catOrder.forEach((id,idx)=>{order[id]=idx;});
+    return items
+      .map((item,originalIdx)=>({item,originalIdx}))
+      .sort((a,b)=>{
+        const oa=order[a.item.cat_id];
+        const ob=order[b.item.cat_id];
+        const va=(oa===undefined)?999:oa;
+        const vb=(ob===undefined)?999:ob;
+        if(va!==vb)return va-vb;
+        return a.originalIdx-b.originalIdx; // préserve l'ordre user au sein d'une même catégorie
+      });
+  }
+  // Ordres officiels des catégories (alignés sur CATS_CH / CATS_VE / CATS_ECS)
+  const ORDER_CH=['prod','distrib','emission','regul_c','regul_t','aux','divers'];
+  const ORDER_VE=['equip','regul_t','gaines','regul_c'];
+  const ORDER_ECS=['prod','stock','distrib','aux','regul'];
+
+  // Mappings cat_id → label de référence (source de vérité pour le rapport)
+  // Filet de sécurité : si cat_label est obsolète/vide dans les données,
+  // on retrouve le bon libellé via cat_id (toujours fiable car servi par le tri).
+  const LABELS_CH={prod:'Production de chaleur',distrib:'Distribution de chaleur',emission:'Émission de chaleur',regul_c:'Régulation centrale chauffage',regul_t:'Régulation terminale chauffage',aux:'Auxiliaire de chauffage',divers:'Divers'};
+  const LABELS_VE={equip:'Équipement de ventilation',regul_t:'Équipement terminal ventilation',gaines:'Gaines de ventilation',regul_c:'Régulation centrale ventilation'};
+  const LABELS_ECS={prod:'Production ECS',stock:'Stockage ECS',distrib:'Distribution ECS',aux:'Auxiliaire ECS',regul:'Régulation centrale ECS'};
+  // Helper qui retourne le bon libellé pour un item, basé sur cat_id (priorité) puis cat_label (fallback)
+  function catLabelFor(item,labelsMap){
+    return labelsMap[item.cat_id]||item.cat_label||'Équipement';
+  }
+
+  // CHAUFFAGE — items triés selon l'ordre logique des catégories
   const chItems=S.cvc.chauffage_items||[];
   if(chItems.length>0){
     content.push(pgBreak());
     content.push(h1('Chauffage'));
-    chItems.forEach((item,i)=>{
+    sortByCategory(chItems,ORDER_CH).forEach(({item,originalIdx})=>{
       const rows=[
-        item.cat_label&&{label:'Catégorie :',value:item.cat_label},
         item.type&&{label:'Type :',value:item.type},
-        item.marque&&{label:'Marque / Modèle :',value:item.marque},
+        item.nature&&{label:'Nature du réseau :',value:item.nature},
+        item.marque&&{label:'Marque :',value:item.marque},
+        item.modele&&{label:'Modèle :',value:item.modele},
         item.puissance&&{label:'Puissance :',value:item.puissance+' kW'},
         item.annee&&{label:'Année :',value:item.annee},
-        {label:'Localisation :',value:item.localisation||'—'},
+        item.localisation&&{label:'Localisation :',value:item.localisation},
+        // Brûleur
+        item.bruleur_type&&{label:'Brûleur — Type :',value:item.bruleur_type},
+        item.bruleur_marque&&{label:'Brûleur — Marque :',value:item.bruleur_marque},
+        item.bruleur_modele&&{label:'Brûleur — Modèle :',value:item.bruleur_modele},
+        item.bruleur_puissance&&{label:'Brûleur — Puissance :',value:item.bruleur_puissance+' kW'},
+        item.bruleur_annee&&{label:'Brûleur — Année :',value:item.bruleur_annee},
+        item.bruleur_entretien&&{label:'Dernier entretien :',value:item.bruleur_entretien},
+        // Calorifuge (distribution)
+        item.cal_etat&&{label:'Calorifuge — État :',value:item.cal_etat},
+        item.cal_materiau&&{label:'Calorifuge — Type :',value:item.cal_materiau},
+        item.cal_epaisseur&&{label:'Calorifuge — Épaisseur :',value:item.cal_epaisseur+' mm'},
       ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
       if(!rows.length) rows.push({label:'Localisation :',value:item.localisation||'—'});
-      content.push(...genericCard('Chauffage — '+item.cat_label,item.nom||item.type||('Équipement '+(i+1)),'ch_'+i,'','',item.perf,item.vetu,rows,item.obs));
+      const titre='Chauffage — '+catLabelFor(item,LABELS_CH);
+      content.push(...genericCard(titre,item.nom||item.type||('Équipement '+(originalIdx+1)),'ch_'+originalIdx,'','',item.perf,item.vetu,rows,item.obs));
     });
   }
 
-  // VENTILATION
+  // VENTILATION — items triés selon l'ordre logique des catégories
   const veItems=S.cvc.ventilation_items||[];
   if(veItems.length>0){
     content.push(pgBreak());
     content.push(h1('Ventilation'));
-    veItems.forEach((item,i)=>{
+    sortByCategory(veItems,ORDER_VE).forEach(({item,originalIdx})=>{
       const rows=[
-        item.cat_label&&{label:'Catégorie :',value:item.cat_label},
         item.type&&{label:'Type :',value:item.type},
-        item.marque&&{label:'Marque / Modèle :',value:item.marque},
+        item.marque&&{label:'Marque :',value:item.marque},
+        item.modele&&{label:'Modèle :',value:item.modele},
+        item.puissance&&{label:'Puissance :',value:item.puissance+' W'},
         item.debit&&{label:'Débit :',value:item.debit+' m³/h'},
+        item.rendement&&{label:'Rendement échangeur :',value:item.rendement+' %'},
         item.annee&&{label:'Année :',value:item.annee},
-        {label:'Localisation :',value:item.localisation||'—'},
+        item.localisation&&{label:'Localisation :',value:item.localisation},
+        // Étanchéité à l'air
+        item.n50&&{label:'n50 :',value:item.n50+' vol/h'},
+        item.q4pa&&{label:'Q4Pa-surf :',value:item.q4pa+' m³/(h·m²)'},
+        item.date_test&&{label:'Date du test :',value:item.date_test},
+        item.organisme&&{label:'Organisme :',value:item.organisme},
+        // Gaines
+        item.section&&{label:'Section / Diamètre :',value:item.section},
+        item.lineaire&&{label:'Linéaire approx. :',value:item.lineaire+' m'},
+        // Calorifuge
+        item.cal_etat&&{label:'Calorifuge — État :',value:item.cal_etat},
+        item.cal_materiau&&{label:'Calorifuge — Type :',value:item.cal_materiau},
+        item.cal_epaisseur&&{label:'Calorifuge — Épaisseur :',value:item.cal_epaisseur+' mm'},
+        // Régul terminale
+        item.quantite&&{label:'Quantité :',value:item.quantite},
       ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
       if(!rows.length) rows.push({label:'Localisation :',value:item.localisation||'—'});
-      content.push(...genericCard('Ventilation — '+item.cat_label,item.nom||item.type||('Équipement '+(i+1)),'ve_'+i,'','',item.perf,item.vetu,rows,item.obs));
+      const titre='Ventilation — '+catLabelFor(item,LABELS_VE);
+      content.push(...genericCard(titre,item.nom||item.type||('Équipement '+(originalIdx+1)),'ve_'+originalIdx,'','',item.perf,item.vetu,rows,item.obs));
     });
   }
 
-  // ECS
-  const ecs=S.cvc.ecs||{};
-  if(ecs.type){
+  // ECS — items triés selon l'ordre logique des catégories
+  const ecsItems=S.cvc.ecs_items||[];
+  if(ecsItems.length>0){
     content.push(pgBreak());
     content.push(h1('ECS — Eau Chaude Sanitaire'));
-    const rows=[
-      {label:'Type :',value:ecs.type},
-      ecs.energie&&{label:'Énergie :',value:ecs.energie},
-      ecs.marque&&{label:'Marque :',value:ecs.marque},
-      ecs.volume&&{label:'Volume :',value:ecs.volume+' L'},
-      ecs.annee&&{label:'Année :',value:ecs.annee},
-      {label:'Localisation :',value:ecs.localisation||'—'},
-    ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
-    if(!rows.length) rows.push({label:'Localisation :',value:ecs.localisation||'—'});
-    content.push(...genericCard('ECS',ecs.nom||'Production ECS','cvc_ecs','','',ecs.perf,ecs.vetu,rows,ecs.obs));
+    sortByCategory(ecsItems,ORDER_ECS).forEach(({item,originalIdx})=>{
+      const rows=[
+        item.type&&{label:'Type :',value:item.type},
+        item.nature&&{label:'Nature du réseau :',value:item.nature},
+        item.marque&&{label:'Marque :',value:item.marque},
+        item.modele&&{label:'Modèle :',value:item.modele},
+        item.puissance&&{label:'Puissance :',value:item.puissance+' kW'},
+        item.volume&&{label:'Volume :',value:item.volume+' L'},
+        item.annee&&{label:'Année :',value:item.annee},
+        item.localisation&&{label:'Localisation :',value:item.localisation},
+        // Calorifuge (distribution ECS)
+        item.cal_etat&&{label:'Calorifuge — État :',value:item.cal_etat},
+        item.cal_materiau&&{label:'Calorifuge — Type :',value:item.cal_materiau},
+        item.cal_epaisseur&&{label:'Calorifuge — Épaisseur :',value:item.cal_epaisseur+' mm'},
+      ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
+      if(!rows.length) rows.push({label:'Localisation :',value:item.localisation||'—'});
+      const titre='ECS — '+catLabelFor(item,LABELS_ECS);
+      content.push(...genericCard(titre,item.nom||item.type||('Équipement '+(originalIdx+1)),'ecs_ph_'+originalIdx,'','',item.perf,item.vetu,rows,item.obs));
+    });
   }
 
   // ECLAIRAGE
@@ -24984,47 +25423,85 @@ async function exportWord(){
         luminaires&&{label:'Luminaires :',value:luminaires},
         e.type&&{label:'Source :',value:e.type},
         e.detect&&{label:'Régulation :',value:e.detect},
-        {label:'Localisation :',value:e.localisation||'—'},
+        e.localisation&&{label:'Localisation :',value:e.localisation},
       ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
       if(!rows.length) rows.push({label:'Localisation :',value:e.localisation||'—'});
       content.push(...genericCard('Éclairage',e.nom||e.zone||('Zone '+(i+1)),'eclai_'+i,'','',e.perf,e.vetu,rows,e.obs));
     });
   }
 
-  // USAGES
+  // USAGES — la catégorie/label est dans le titre, pas en ligne
   if(S.usages.length>0){
     content.push(pgBreak());
     content.push(h1('Usages spécifiques'));
     S.usages.forEach((u,i)=>{
-      const appareils=(u.appareils&&u.appareils.length)?u.appareils.join(', '):'';
+      // Liste des appareils avec leur puissance unitaire et nombre, un par ligne
+      const detailLines=(u.appareils||[]).map(t=>{
+        const d=(u.app_detail&&u.app_detail[t])||{};
+        const p=d.puissance?d.puissance+' W':'—';
+        const n=d.nb?'× '+d.nb:'';
+        return t+' : '+p+(n?' '+n:'');
+      });
       const rows=[
-        u.label&&{label:'Catégorie :',value:u.label},
-        appareils&&{label:'Appareils :',value:appareils},
+        detailLines.length&&{label:'Appareils :',value:detailLines}, // tableau → retours à la ligne
         u.type_appareil&&{label:'Type :',value:u.type_appareil},
-        u.marque&&{label:'Marque :',value:u.marque},
-        u.modele&&{label:'Modèle :',value:u.modele},
-        {label:'Localisation :',value:u.localisation||'—'},
+        u.localisation&&{label:'Localisation :',value:u.localisation},
       ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
       if(!rows.length) rows.push({label:'Localisation :',value:u.localisation||'—'});
-      content.push(...genericCard('Usage spécifique',u.nom||u.label||('Usage '+(i+1)),'usage_'+i,'','',u.perf,u.vetu,rows,u.obs));
+      const titre='Usage — '+(u.label||u.type_id||'Spécifique');
+      content.push(...genericCard(titre,u.nom||u.label||('Usage '+(i+1)),'usage_'+i,'','',u.perf,u.vetu,rows,u.obs));
     });
   }
 
-  // ENR
+  // ENR — détails enrichis selon le type
   if(S.enr&&S.enr.length>0){
     content.push(pgBreak());
     content.push(h1('Énergies renouvelables'));
-    const ENR_LBL={aucun:'Pas de production EnR',pv:'Panneaux photovoltaïques',solth:'Capteurs solaires thermiques',rcu:'Réseau chaleur urbain',cogen:'Micro-cogénération',biomasse:'Biomasse / bois',geo:'Géothermie',autre:'Autre'};
+    const ENR_LBL={aucun:'Pas de production EnR',pv:'Panneaux photovoltaïques',solth:'Capteurs solaires thermiques',rcu:'Réseau de chaleur urbain',cogen:'Micro-cogénération',biomasse:'Biomasse / bois',geo:'Géothermie',autre:'Autre'};
     S.enr.forEach((e,i)=>{
+      if(e.type==='aucun')return; // ne rien générer pour "pas de production"
       const rows=[
-        e.type&&{label:'Type :',value:ENR_LBL[e.type]||e.type},
-        e.puissance&&{label:'Capacité :',value:e.puissance},
+        // PV
+        e.puissance_kwc&&{label:'Puissance crête :',value:e.puissance_kwc+' kWc'},
+        e.nb_modules&&{label:'Nb modules :',value:e.nb_modules},
+        e.cellules&&{label:'Type cellules :',value:e.cellules},
+        e.orientation&&{label:'Orientation :',value:e.orientation},
+        e.inclinaison&&{label:'Inclinaison :',value:e.inclinaison+'°'},
+        e.usage_pv&&{label:'Usage :',value:e.usage_pv},
+        e.onduleur_marque&&{label:'Onduleur — Marque :',value:e.onduleur_marque},
+        e.onduleur_modele&&{label:'Onduleur — Modèle :',value:e.onduleur_modele},
+        // Solaire thermique
+        e.capteurs&&{label:'Type capteurs :',value:e.capteurs},
+        e.volume_ballon&&{label:'Volume ballon :',value:e.volume_ballon+' L'},
+        e.couverture&&{label:'Couverture besoins :',value:e.couverture+' %'},
+        // RCU
+        e.gestionnaire&&{label:'Gestionnaire :',value:e.gestionnaire},
+        e.taux_enr&&{label:'Taux EnR&R :',value:e.taux_enr+' %'},
+        e.fluide&&{label:'Type fluide :',value:e.fluide},
+        // Cogénération
+        e.combustible&&{label:'Combustible :',value:e.combustible},
+        e.puissance_elec&&{label:'Puissance élec. :',value:e.puissance_elec+' kW'},
+        e.puissance_therm&&{label:'Puissance therm. :',value:e.puissance_therm+' kW'},
+        e.rendement&&{label:'Rendement global :',value:e.rendement+' %'},
+        // Biomasse
+        e.silo&&{label:'Capacité silo :',value:e.silo},
+        e.alim&&{label:'Alimentation :',value:e.alim},
+        // Géothermie
+        e.captage&&{label:'Type captage :',value:e.captage},
+        e.cop&&{label:'COP nominal :',value:e.cop},
+        e.profondeur&&{label:'Profondeur sondes :',value:e.profondeur+' m'},
+        e.nb_sondes&&{label:'Nb sondes :',value:e.nb_sondes},
+        // Commun
+        e.marque&&{label:'Marque :',value:e.marque},
+        e.modele&&{label:'Modèle :',value:e.modele},
+        e.puissance&&{label:'Puissance :',value:e.puissance+(typeof e.puissance==='string'?'':' kW')},
         e.surface&&{label:'Surface :',value:e.surface+' m²'},
         e.annee&&{label:'Année :',value:e.annee},
-        {label:'Localisation :',value:e.localisation||'—'},
+        e.localisation&&{label:'Localisation :',value:e.localisation},
       ].filter(Boolean).filter(r=>r.value&&r.value!=='—');
       if(!rows.length) rows.push({label:'Localisation :',value:e.localisation||'—'});
-      content.push(...genericCard('EnR',e.nom||(ENR_LBL[e.type]||'EnR '+(i+1)),'enr_'+i,'','',e.perf,e.vetu,rows,e.obs));
+      const titre='EnR — '+(ENR_LBL[e.type]||'Production');
+      content.push(...genericCard(titre,e.nom||(ENR_LBL[e.type]||'EnR '+(i+1)),'enr_'+i,'','',e.perf,e.vetu,rows,e.obs));
     });
   }
 
@@ -25041,13 +25518,13 @@ async function exportWord(){
       QUESTIONS_TECH.forEach(sec=>{
         const secHas=sec.items.some(it=>qa[it.id]&&qa[it.id].trim());
         if(!secHas)return;
-        content.push(new Paragraph({spacing:{before:160,after:80},children:[new TextRun({text:sec.section,font:'Arial',size:22,bold:true,color:'1C1C1A'})]}));
+        content.push(new Paragraph({spacing:{before:160,after:80},children:[new TextRun({text:sec.section,font:'Calibri',size:24,bold:true,color:'1C1C1A'})]}));
         sec.items.forEach(it=>{
           const ans=qa[it.id];
           if(!ans||!ans.trim())return;
-          content.push(new Paragraph({spacing:{before:60,after:30},children:[new TextRun({text:'Q. '+it.q,font:'Arial',size:20,bold:true,color:'3A3A38'})]}));
+          content.push(new Paragraph({spacing:{before:60,after:30},children:[new TextRun({text:'Q. '+it.q,font:'Calibri',size:24,bold:true,color:'3A3A38'})]}));
           ans.split('\n').forEach(line=>{
-            content.push(new Paragraph({spacing:{after:30},indent:{left:240},children:[new TextRun({text:'R. '+line,font:'Arial',size:20,color:'1C1C1A'})]}));
+            content.push(new Paragraph({spacing:{after:30},indent:{left:240},children:[new TextRun({text:'R. '+line,font:'Calibri',size:24,color:'1C1C1A'})]}));
           });
         });
       });
@@ -25059,13 +25536,13 @@ async function exportWord(){
       QUESTIONS_USR.forEach(sec=>{
         const secHas=sec.items.some(it=>qa[it.id]&&qa[it.id].trim());
         if(!secHas)return;
-        content.push(new Paragraph({spacing:{before:160,after:80},children:[new TextRun({text:sec.section,font:'Arial',size:22,bold:true,color:'1C1C1A'})]}));
+        content.push(new Paragraph({spacing:{before:160,after:80},children:[new TextRun({text:sec.section,font:'Calibri',size:24,bold:true,color:'1C1C1A'})]}));
         sec.items.forEach(it=>{
           const ans=qa[it.id];
           if(!ans||!ans.trim())return;
-          content.push(new Paragraph({spacing:{before:60,after:30},children:[new TextRun({text:'Q. '+it.q,font:'Arial',size:20,bold:true,color:'3A3A38'})]}));
+          content.push(new Paragraph({spacing:{before:60,after:30},children:[new TextRun({text:'Q. '+it.q,font:'Calibri',size:24,bold:true,color:'3A3A38'})]}));
           ans.split('\n').forEach(line=>{
-            content.push(new Paragraph({spacing:{after:30},indent:{left:240},children:[new TextRun({text:'R. '+line,font:'Arial',size:20,color:'1C1C1A'})]}));
+            content.push(new Paragraph({spacing:{after:30},indent:{left:240},children:[new TextRun({text:'R. '+line,font:'Calibri',size:24,color:'1C1C1A'})]}));
           });
         });
       });
@@ -25077,12 +25554,12 @@ async function exportWord(){
     content.push(pgBreak());
     content.push(h1('Notes de visite'));
     S.notes_generales.split('\n').forEach(line=>{
-      content.push(new Paragraph({spacing:{after:120},children:[new TextRun({text:line||' ',font:'Arial',size:20})]}));
+      content.push(new Paragraph({spacing:{after:120},children:[new TextRun({text:line||' ',font:'Calibri',size:24})]}));
     });
   }
 
   const doc=new Document({
-    styles:{default:{document:{run:{font:'Arial',size:20}}}},
+    styles:{default:{document:{run:{font:'Calibri',size:24}}}},
     sections:[{
       properties:{page:{size:{width:11906,height:16838},margin:{top:851,right:851,bottom:851,left:851}}},
       children:[...cover,...content]
@@ -25185,8 +25662,8 @@ function renderIdent(){
     ${photoBlock('site_general','Photo générale du site')}
     <div style="margin-top:10px;padding:10px 12px;background:rgba(0,0,0,0.03);border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:10px">
       <div style="font-size:12px;color:var(--text-2);flex:1">
-        <strong style="color:var(--text);font-size:13px">Enregistrer aussi les photos dans la galerie de l'appareil</strong><br>
-        <span style="font-size:11px">Chaque photo prise sera téléchargée dans le dossier "Téléchargements" (visible dans Photos sur Android, dans Fichiers sur iPad). Permet de retrouver les photos en cas de suppression accidentelle.</span>
+        <strong style="color:var(--text);font-size:13px">Enregistrer aussi les photos dans la galerie (tablette / mobile uniquement)</strong><br>
+        <span style="font-size:11px">Sur tablette ou téléphone, chaque photo prise via l'appareil est aussi téléchargée dans le dossier "Téléchargements" (visible dans Photos sur Android, dans Fichiers sur iPad) pour servir de filet de sécurité. Sur PC, cette option n'a pas d'effet — les photos sont déjà sur votre disque puisque vous les sélectionnez depuis vos fichiers.</span>
       </div>
       <label class="cli ${S.autoSavePhotos!==false?'on':''}" onclick="toggleAutoSavePhotos()" style="cursor:pointer;flex-shrink:0">
         <div class="clb">${S.autoSavePhotos!==false?'<svg width="10" height="10" viewBox="0 0 10 10"><polyline points="1.5,5 4,7.5 8.5,2.5" fill="none" stroke="white" stroke-width="2.2"/></svg>':''}</div>
@@ -25237,14 +25714,44 @@ function paroisCard(cat, items, types){
         <div class="fld"><label>Finition intérieure</label><input type="text" placeholder="ex: Plaque de plâtre, briquette..." value="${d.finition_int||''}" oninput="setParoi('${cat}',${i},'finition_int',this.value)"></div>
         <div class="fld"><label>Épaisseur fin. int. (cm)</label><input type="number" min="0" max="50" step="0.1" placeholder="ex: 1.3" value="${d.e_finition_int||''}" onchange="setParoi('${cat}',${i},'e_finition_int',this.value)"></div>
         <div class="sec-title">Structure</div>
-        <div class="fld"><label>Matériau</label>${matSel(MAT_PAROI,d.mat_paroi||'',`setParoi('${cat}',${i},'mat_paroi',this.value)`)}</div>
+        <div class="fld"><label>Matériau</label>${matSel(matListForParoi(cat),d.mat_paroi||'',`setParoi('${cat}',${i},'mat_paroi',this.value)`)}</div>
         <div class="fld"><label>Épaisseur (cm)</label><input type="number" min="0" max="200" placeholder="ex: 20" value="${d.e_paroi||''}" onchange="setParoiNum('${cat}',${i},'e_paroi',this.value)"></div>
         <div class="sec-title">Isolation</div>
-        <div class="fld"><label>Mise en œuvre</label><select onchange="setParoi('${cat}',${i},'type_iso',this.value)"><option value="">--</option>${["Par l'intérieur (ITI)","Par l'extérieur (ITE)","Intérieur + extérieur","Répartie (mur isolant)","Sandwich","Insufflée en combles","Insufflée en paroi","En plénum","En sous-face","En faux-plafond","En toiture (sarking)","Sous chape","Sur dalle"].map(t=>`<option value="${t}" ${d.type_iso===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Mise en œuvre</label><select onchange="setParoi('${cat}',${i},'type_iso',this.value)"><option value="">--</option>${(
+          cat==='mur'?[
+            "Par l'intérieur (ITI)",
+            "Par l'extérieur (ITE)",
+            "Intérieur + extérieur",
+            "Répartie (mur isolant)",
+            "Sandwich",
+            "Insufflée en paroi",
+            "Non isolé"
+          ]:cat==='ph'?[
+            "Sous rampants",
+            "Sur plancher combles",
+            "En toiture (sarking)",
+            "En sous-face",
+            "En faux-plafond",
+            "En plénum",
+            "Insufflée en combles",
+            "Non isolé"
+          ]:cat==='pb'?[
+            "Sous-dalle",
+            "Sous chape",
+            "En sous-face",
+            "Non isolé"
+          ]:[
+            "Par l'intérieur (ITI)",
+            "Par l'extérieur (ITE)",
+            "En sous-face",
+            "En plénum",
+            "Non isolé"
+          ]
+        ).map(t=>`<option value="${t}" ${d.type_iso===t?'selected':''}>${t}</option>`).join('')}</select></div>
         <div class="fld"></div>
         <div class="fld"><label>Isolant</label>${matSel(MAT_ISO,d.mat_iso||'',`setParoi('${cat}',${i},'mat_iso',this.value)`)}</div>
         <div class="fld"><label>Épaisseur isolant (cm)</label><input type="number" min="0" max="100" placeholder="ex: 10" value="${d.e_iso||''}" onchange="setParoiNum('${cat}',${i},'e_iso',this.value)"></div>
-        <div class="fld fc"><label>Observations</label><textarea rows="2" placeholder="État, défauts, ponts thermiques..." onchange="setParoi('${cat}',${i},'obs',this.value)">${d.obs||''}</textarea></div>
+        <div class="fld fc"><label>Remarques</label><textarea rows="2" placeholder="État, défauts, ponts thermiques..." onchange="setParoi('${cat}',${i},'obs',this.value)">${d.obs||''}</textarea></div>
       </div>
       ${u!==null?`<div class="ubox"><span class="ub-lbl">U calculé — ${uPerf(u)}</span><span class="ub-val" id="u_${cat}_${i}">${uLbl(u)}</span></div>`:`<div class="ubox" style="opacity:0.4"><span class="ub-lbl">U calculé</span><span class="ub-val" id="u_${cat}_${i}">—</span></div>`}
       ${vetuPerfBlock('p_'+cat+'_'+i+'_v','p_'+cat+'_'+i+'_p',v=>setParoiInd(cat,i,'vetu',v),v=>setParoiInd(cat,i,'perf',v),d.vetu||'',d.perf||'')}
@@ -25289,7 +25796,7 @@ function renderParois(){
         <div class="fld"><label>Isolation</label><select onchange="setPlanchInt(${i},'isolation',this.value)"><option value="">--</option>${isoOpts.map(t=>`<option value="${t}" ${d.isolation===t?'selected':''}>${t}</option>`).join('')}</select></div>
         <div class="fld"><label>Épaisseur isolant (cm)</label><input type="number" value="${d.e_iso||''}" onchange="setPlanchInt(${i},'e_iso',this.value)"></div>
         <div class="fld fc"><label>Finition intérieure</label><input type="text" placeholder="ex: Chape, carrelage, parquet..." value="${d.finition_int||''}" oninput="setPlanchInt(${i},'finition_int',this.value)"></div>
-        <div class="fld fc"><label>Observations</label><textarea rows="1" oninput="setPlanchInt(${i},'obs',this.value)">${d.obs||''}</textarea></div>
+        <div class="fld fc"><label>Remarques</label><textarea rows="1" oninput="setPlanchInt(${i},'obs',this.value)">${d.obs||''}</textarea></div>
       </div>
       ${vetuPerfBlock('pi_'+i+'_v','pi_'+i+'_p',v=>setPlanchIntInd(i,'vetu',v),v=>setPlanchIntInd(i,'perf',v),d.vetu||'',d.perf||'')}
       ${photoBlock('planch_int_'+i,'Photo plancher intermédiaire '+(i+1))}
@@ -25308,7 +25815,7 @@ function renderMenuiseries(){
     'Paroi vitrée (mur rideau)','Lanterneau / Châssis de toiture',
   ];
   const techno=['Simple','Double','Triple','Opaque'];
-  const vitrages=['Simple vitrage','Double vitrage standard','Double vitrage argon','Double vitrage Ug≤1.0','Triple vitrage','Polycarbonate simple peau','Polycarbonate double peau','Opaque'];
+  const vitrages=['Simple vitrage','Double vitrage ancien sans ITR (avant 2000)','Double vitrage standard (ITR/VIR)','Double vitrage haute performance (Ug≤1.0)','Triple vitrage','Polycarbonate simple peau','Polycarbonate double peau','Opaque'];
   const remplissages=['Air','Argon','Krypton','N/A (opaque)'];
   const cadres=['PVC','Aluminium sans RPT','Aluminium avec RPT','Bois','Mixte bois-alu','Acier'];
   const etanchs=['Bonne','Moyenne','Défaillante','Inexistante'];
@@ -25319,7 +25826,10 @@ function renderMenuiseries(){
   const fermetures=['Fixe','Battante','Coulissante','Oscillo-battante','À soufflet','À l\'italienne','À la française','Pivotante','Basculante','À galandage','Accordéon','Motorisée','Motorisée avec programmation','N/A'];
   return`<div class="slbl">Menuiseries & vitrages</div>
   ${S.menuiseries.length===0?'<p style="font-size:13px;color:var(--text-3);margin-bottom:10px">Aucune menuiserie renseignée.</p>':''}
-  ${S.menuiseries.map((m,i)=>`<div class="card">
+  ${S.menuiseries.map((m,i)=>{
+    const info=getUwInfo(m);
+    const uwShown=m.uw||info.uwCalc;
+    return `<div class="card">
     <div class="ch"><div class="ct">${m.nom||m.type||('Menuiserie '+(i+1))}</div><button class="del-btn" onclick="delMenu(${i})">Supprimer</button></div>
     <div class="g2">
       <div class="fld"><label>Nom / Référence</label><input type="text" placeholder="ex: Fenêtre bureau R+1" value="${m.nom||''}" onchange="setMenu(${i},'nom',this.value)"></div>
@@ -25338,14 +25848,121 @@ function renderMenuiseries(){
       <div class="fld"><label>Occultation intérieure</label><select onchange="setMenu(${i},'occultation_int',this.value)"><option value="">--</option>${selOpts(occsInt,m.occultation_int||'')}</select></div>
       <div class="fld"><label>Matériau occult. ext.</label><select onchange="setMenu(${i},'mat_occultation_ext',this.value)"><option value="">--</option>${selOpts(matOccExt,m.mat_occultation_ext||'')}</select></div>
       <div class="fld"><label>Matériau occult. int.</label><select onchange="setMenu(${i},'mat_occultation_int',this.value)"><option value="">--</option>${selOpts(matOccInt,m.mat_occultation_int||'')}</select></div>
-                  <div class="fld"><label>Uw (W/m²·K) — auto selon vitrage+cadre</label><input type="number" step="0.01" placeholder="auto" value="${m.uw||''}" onchange="setMenu(${i},'uw',this.value)"></div>
-      <div class="fld fc"><label>Observations</label><textarea rows="1" onchange="setMenu(${i},'obs',this.value)">${m.obs||''}</textarea></div>
+      <div class="sec-title">Performance thermique (NF EN ISO 10077-1)</div>
+      <div class="fld"><label>Ug — vitrage (W/m²·K)</label><input type="number" step="0.01" placeholder="auto: ${info.ugDefault||'—'}" value="${m.ug||''}" onchange="setMenu(${i},'ug',this.value)"></div>
+      <div class="fld"><label>Uf — cadre (W/m²·K)</label><input type="number" step="0.01" placeholder="auto: ${info.ufDefault||'—'}" value="${m.uf||''}" onchange="setMenu(${i},'uf',this.value)"></div>
+      <div class="fld"><label>Ψg — intercalaire (W/m·K)</label><input type="number" step="0.01" placeholder="auto: 0.06" value="${m.psi||''}" onchange="setMenu(${i},'psi',this.value)"></div>
+      <div class="fld"><label>Uw (W/m²·K) — auto, modifiable</label><input type="number" step="0.01" placeholder="${info.uwCalc||'auto'}" value="${m.uw||''}" onchange="setMenu(${i},'uw',this.value)"></div>
+      ${uwShown?`<div class="fld fc"><div class="ubox"><div class="ub-lbl">Uw retenu${m.uw?' (saisie manuelle)':' (calculé selon ISO 10077-1)'}</div><div class="ub-val">${uwShown} W/m²·K</div></div></div>`:''}
+      <div class="fld fc"><label>Remarques</label><textarea rows="1" onchange="setMenu(${i},'obs',this.value)">${m.obs||''}</textarea></div>
     </div>
     ${vetuPerfBlock('m_'+i+'_v','m_'+i+'_p',v=>setMenuInd(i,'vetu',v),v=>setMenuInd(i,'perf',v),m.vetu||'',m.perf||'')}
     ${photoBlock('menu_'+i,'Photo menuiserie '+(i+1))}
-  </div>`).join('')}
+  </div>`}).join('')}
   <button class="add-btn" onclick="addMenu()">+ Ajouter une menuiserie / vitrage</button>
   <div class="acts"><button class="btn-b" onclick="goTo(2)">← Parois</button><button class="btn-n" onclick="goTo(4)">Chauffage →</button></div>`;
+}
+
+// ===========================================================
+// VALEURS PAR DÉFAUT Uf / Ug — sources : NF EN ISO 10077-1,
+// règles Th-Bât DPE, fabricants (Camba, Fenetre24, Internorm).
+// Calcul Uw : Uw = (Af×Uf + Ag×Ug + lg×Ψg)/(Af+Ag)
+// Ratios par défaut : Ag/A=0.7, Af/A=0.3, lg/A=3
+// ===========================================================
+// Retourne {ug, uf, psi, uw} avec valeurs effectives (manuelles si saisies, sinon par défaut)
+function getUwInfo(m){
+  const ugDefault=defaultUgForVitrage(m.vitrage||'',m.remplissage||'',parseFloat(m.epaisseur||0));
+  const ufDefault=defaultUfForCadre(m.cadre||'');
+  const psiDefault=0.06;
+  const ug=(m.ug!==undefined && m.ug!=='')?parseFloat(m.ug):(typeof ugDefault==='number'?ugDefault:NaN);
+  const uf=(m.uf!==undefined && m.uf!=='')?parseFloat(m.uf):(typeof ufDefault==='number'?ufDefault:NaN);
+  const psi=(m.psi!==undefined && m.psi!=='')?parseFloat(m.psi):psiDefault;
+  let uwCalc='';
+  if(!isNaN(ug) && !isNaN(uf) && !isNaN(psi)){
+    uwCalc=(0.3*uf + 0.7*ug + 3*psi).toFixed(2);
+  }
+  return {ug,uf,psi,uwCalc,ugDefault,ufDefault};
+}
+// Valeur Uw à utiliser dans les rapports / exports : valeur manuelle prioritaire, sinon calculée
+function getUw(m){
+  if(m.uw!==undefined && m.uw!=='')return m.uw;
+  const info=getUwInfo(m);
+  return info.uwCalc;
+}
+function defaultUgForVitrage(vitrage, remplissage, epaisseur){
+  // Sources : voletshop.fr, conseils-thermiques.org, terresdefenetre.fr,
+  // tryba.com, helleux.fr, lebricoleur.org, izi-by-edf-renov.fr.
+  // L'épaisseur de la lame d'air influe sur le Ug (convection au-delà de 20 mm).
+  if(!vitrage)return '';
+  const v=vitrage.toLowerCase();
+
+  // Simple vitrage : 5.7-6.0 selon épaisseur du verre
+  if(v.includes('simple vitrage'))return 5.8;
+
+  // Polycarbonate
+  if(v.includes('polycarbonate simple'))return 5.4;
+  if(v.includes('polycarbonate double'))return 3.0;
+  if(v.includes('opaque'))return '';
+
+  // Triple vitrage : Ug 0.5-0.8 selon gaz et lames d'air
+  if(v.includes('triple')){
+    if(remplissage==='Krypton')return 0.5;
+    if(remplissage==='Argon')return 0.7;
+    return 0.9; // air
+  }
+
+  // DV ancien sans ITR (avant 2000, simple air) : Ug 2.7-3.0
+  // IMPORTANT : tester "ancien" / "sans itr" AVANT "standard" / "itr"
+  // car le label "sans ITR" contient le substring "itr".
+  if(v.includes('ancien')||v.includes('sans itr')){
+    if(epaisseur>=14 && epaisseur<=20)return 2.7;
+    if(epaisseur>20)return 2.8; // convection au-delà de 20 mm
+    if(epaisseur>=8 && epaisseur<14)return 2.9;
+    return 3.3; // lame très fine
+  }
+
+  // DV haute performance (ITR + argon + lames optimisées) : Ug 0.8-1.0
+  if(v.includes('haute performance')||v.includes('ug≤1.0')||v.includes('ug ≤ 1.0')){
+    if(remplissage==='Krypton')return 0.7;
+    if(remplissage==='Argon')return 1.0;
+    return 1.2; // air, exceptionnel
+  }
+
+  // DV standard (ITR/VIR) — c'est le standard depuis 2010-2015 : Ug typique 1.1
+  // Avec argon dans lame optimisée (14-20 mm) : 1.1
+  // Avec argon mais lame trop fine : 1.3-1.5
+  // Avec air (rare en standard moderne mais possible) : 1.6-1.8
+  if(v.includes('standard')||v.includes('itr')||v.includes('vir')){
+    if(remplissage==='Krypton')return 1.0;
+    if(remplissage==='Argon'){
+      if(epaisseur>=14 && epaisseur<=20)return 1.1;
+      if(epaisseur>20)return 1.3; // au-delà de 20 mm, la convection limite la perf de l'argon
+      return 1.5; // lame insuffisante
+    }
+    // Air avec ITR (VIR) : moins courant mais existe
+    if(remplissage==='Air'){
+      if(epaisseur>=14 && epaisseur<=20)return 1.6;
+      if(epaisseur>20)return 1.7;
+      return 1.9;
+    }
+    return 1.1; // par défaut argon supposé
+  }
+
+  return '';
+}
+function defaultUfForCadre(cadre){
+  // Sources : Tryba, Janneau, conseils-thermiques.org, terresdefenetre.fr.
+  // Valeurs typiques actuelles (cadres standards modernes).
+  if(!cadre)return '';
+  switch(cadre){
+    case 'PVC':return 1.3;                  // moyenne courante PVC standard 5-6 chambres
+    case 'Aluminium sans RPT':return 5.9;   // alu massif sans coupure thermique (rare aujourd'hui)
+    case 'Aluminium avec RPT':return 2.0;   // moyenne RPT moderne 2010+
+    case 'Bois':return 1.5;                  // bois résineux 68mm typique
+    case 'Mixte bois-alu':return 1.4;
+    case 'Acier':return 5.7;
+    default:return '';
+  }
 }
 
 function renderChauffage(){
@@ -25353,13 +25970,13 @@ function renderChauffage(){
   if(!c.chauffage_items) c.chauffage_items=[];
 
   const CATS_CH=[
-    {id:'prod',label:'Production de chaleur',types:['Chaudière gaz condensation','Chaudière gaz basse température','Chaudière gaz atmosphérique','Chaudière fioul condensation','Chaudière fioul basse température','PAC air/eau','PAC eau/eau (géothermie)','PAC air/air','PAC sur nappe phréatique','Chaudière biomasse granulés','Chaudière biomasse bûche','Poêle à granulés','Insert bois','Réseau de chaleur urbain (RCU)','Chauffage électrique direct','Radiateur électrique à inertie','Plancher électrique']},
-    {id:'distrib',label:'Distribution de chaleur',types:['Réseau hydraulique monotube','Réseau hydraulique bitube','Réseau hydraulique monotube amélioré','Plancher chauffant hydraulique','Réseau aéraulique','Réseau vapeur','Réseau 4 tubes']},
-    {id:'emission',label:'Émission de chaleur',types:['Radiateurs acier','Radiateurs aluminium','Radiateurs fonte','Fan coils (ventilo-convecteurs)','Gainable (split)','Aérothermes','Soufflage air chaud','Plancher chauffant','Plafond chauffant','Panneau rayonnant électrique','Panneau rayonnant eau chaude','Plinthe chauffante','Convecteur électrique']},
-    {id:'regul_c',label:'Régulation centrale chauffage',types:["Sonde extérieure seule (loi d'eau)",'Régulation climatique avec horloge','Programmateur hebdomadaire','Thermostat ambiance centralisé','GTB / GTC (bus KNX, BACnet…)','Régulateur avec sonde départ/retour','Télégestion à distance','Sans régulation centrale']},
-    {id:'regul_t',label:'Régulation terminale chauffage',types:['Robinet thermostatique (RTA)','Tête thermostatique électronique','Tête thermostatique programmable','Vanne 2 voies motorisée','Vanne 3 voies motorisée','Thermostat ambiance par zone','Robinet manuel seul','Aucune régulation terminale']},
-    {id:'aux',label:'Auxiliaire de chauffage',types:['Circulateur simple vitesse','Circulateur double vitesse','Circulateur à débit variable (variateur)','Circulateur haute efficacité (ErP)','Pompe simple débit constant','Pompe simple débit variable','Pompe double débit constant','Pompe double débit variable','Vase expansion','Soupape de sécurité','Disconnecteur / Disconnecteur BA','Adoucisseur','Filtre anti-boue magnetique']},
-    {id:'divers',label:'Divers',types:['Ballon tampon','Séparateur hydraulique','Module de mélange','Collecteur / Distributeur','Échangeur à plaques','Récupérateur de chaleur sur condensats','Autre']},
+    {id:'prod',label:'Production de chaleur',types:['Chaudière gaz condensation','Chaudière gaz basse température','Chaudière gaz standard','Chaudière fioul condensation','Chaudière fioul basse température','Chaudière fioul standard','PAC air/eau','PAC eau/eau (géothermie)','PAC air/air','PAC sur nappe phréatique','Chaudière biomasse granulés','Chaudière biomasse bûche','Chaudière biomasse déchiqueté','Poêle à granulés','Insert bois','Réseau de chaleur urbain (RCU)','Chauffage électrique direct','Radiateur électrique à inertie','Plancher électrique']},
+    {id:'distrib',label:'Distribution de chaleur',types:['Acier noir','Acier galvanisé','Cuivre','PVC','Multicouche','PER','Autre']},
+    {id:'emission',label:'Émission de chaleur',types:['Radiateurs acier','Radiateurs aluminium','Radiateurs fonte','Aérothermes','Soufflage air chaud','Plancher chauffant','Plafond chauffant','Panneau rayonnant électrique','Panneau rayonnant eau chaude','Plinthe chauffante','Convecteur électrique','Unité intérieure murale','Unité intérieure console','Unité intérieure cassette','Unité intérieure gainable']},
+    {id:'regul_c',label:'Régulation centrale chauffage',types:["Sonde extérieure seule (loi d'eau)",'Régulation avec horloge','Programmateur hebdomadaire','Thermostat ambiance centralisé','GTB','GTC','Régulateur avec sonde départ/retour','Sans régulation centrale']},
+    {id:'regul_t',label:'Régulation terminale chauffage',types:['Robinet thermostatique','Tête thermostatique électronique','Tête thermostatique programmable','Vanne 2 voies motorisée','Vanne 3 voies motorisée','Thermostat ambiance par zone','Robinet manuel seul','Aucune régulation terminale']},
+    {id:'aux',label:'Auxiliaire de chauffage',types:['Pompe vitesse constante','Pompe vitesse variable','Pompe simple vitesse constante','Pompe simple vitesse variable','Pompe double vitesse constante','Pompe double vitesse variable','Pompe haute efficacité (ErP)']},
+    {id:'divers',label:'Divers',types:['Vase expansion','Soupape de sécurité','Disconnecteur / Disconnecteur BA','Adoucisseur','Filtre anti-boue magnétique','Ballon tampon','Séparateur hydraulique','Module de mélange','Collecteur / Distributeur','Échangeur à plaques','Récupérateur de chaleur sur condensats','Autre']},
   ];
 
   function addChItem(catId){
@@ -25368,7 +25985,17 @@ function renderChauffage(){
     c.chauffage_items.push({cat_id:catId,cat_label:cat?cat.label:'',nom:'',localisation:'',type:'',marque:'',annee:'',puissance:'',obs:'',vetu:'',perf:''});
     save();render();
   }
-  function setChItem(i,k,v){c.chauffage_items[i][k]=v;save();if(k==='cat_id'||k==='type')render();}
+  function setChItem(i,k,v){
+    c.chauffage_items[i][k]=v;
+    // Synchronise cat_label si on change la catégorie
+    if(k==='cat_id'){
+      const cat=CATS_CH.find(x=>x.id===v);
+      c.chauffage_items[i].cat_label=cat?cat.label:'';
+      // Réinitialise aussi le type car les types dépendent de la catégorie
+      c.chauffage_items[i].type='';
+    }
+    save();if(k==='cat_id'||k==='type')render();
+  }
   function setChInd(i,type,val){if(c.chauffage_items[i][type]===val)c.chauffage_items[i][type]='';else c.chauffage_items[i][type]=val;save();render();}
   function delChItem(i){const elem=c.chauffage_items[i];const nom=(elem&&(elem.nom||elem.type||elem.localisation))||'cet équipement de chauffage';if(!confirmDel(nom))return;const n=c.chauffage_items.length;c.chauffage_items.splice(i,1);shiftPhotos('ch_',i,n);save();render();}
   window.addChItem=addChItem;window.setChItem=setChItem;window.setChInd=setChInd;window.delChItem=delChItem;
@@ -25376,18 +26003,40 @@ function renderChauffage(){
   // Fonction de rendu d'une card unique (avec son index global)
   function renderChCard(item,i){
     const cat=CATS_CH.find(x=>x.id===item.cat_id)||{types:[]};
+    const isChaudiere=(item.type||'').toLowerCase().startsWith('chaudière');
+    const isDistrib=(item.cat_id==='distrib');
+    const typesBruleur=['Atmosphérique','Intégré à la chaudière','Air pulsé 1 allure','Air pulsé 2 allures'];
+    const calEtats=['Présence sur l\'ensemble des réseaux','Présence avec quelques défauts','Présence ponctuelle','Absence de calorifuge'];
+    const calMateriaux=['Caoutchouc synthétique','Laine de verre revêtue film PVC','Laine de verre revêtue coque aluminium','Laine d\'amiante','Aucune'];
+    const naturesReseau=['Monotube','Bitube','Monotube amélioré','4 tubes','Aéraulique','Vapeur','Autre'];
     return `<div class="card">
       <div class="ch"><div class="ct">${item.nom||item.type||item.cat_label||('Équipement '+(i+1))}</div><button class="del-btn" onclick="delChItem(${i})">Supprimer</button></div>
       <div class="g2">
         <div class="fld"><label>Catégorie</label><select onchange="setChItem(${i},'cat_id',this.value)">${CATS_CH.map(x=>`<option value="${x.id}" ${item.cat_id===x.id?'selected':''}>${x.label}</option>`).join('')}</select></div>
-        <div class="fld"><label>Type</label><select onchange="setChItem(${i},'type',this.value)"><option value="">--</option>${cat.types.map(t=>`<option value="${t}" ${item.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>${isDistrib?'Type (matériau du tube)':'Type'}</label><select onchange="setChItem(${i},'type',this.value)"><option value="">--</option>${cat.types.map(t=>`<option value="${t}" ${item.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        ${isDistrib?'':''}
         <div class="fld"><label>Nom / Référence</label><input type="text" placeholder="ex: Chaudière principale" value="${item.nom||''}" oninput="setChItem(${i},'nom',this.value)"></div>
         <div class="fld"><label>Localisation</label><input list="loc-datalist" type="text" placeholder="ex: Chaufferie SS1" value="${item.localisation||''}" oninput="setChItem(${i},'localisation',this.value)"></div>
         <div class="fld"><label>Marque</label><input type="text" placeholder="ex: Viessmann" value="${item.marque||''}" oninput="setChItem(${i},'marque',this.value)"></div>
         <div class="fld"><label>Modèle</label><input type="text" placeholder="ex: Vitodens 200" value="${item.modele||''}" oninput="setChItem(${i},'modele',this.value)"></div>
-        <div class="fld"><label>Puissance (kW)</label><input type="number" placeholder="ex: 35" value="${item.puissance||''}" onchange="setChItem(${i},'puissance',this.value)"></div>
+        ${!isDistrib?`<div class="fld"><label>Puissance (kW)</label><input type="number" placeholder="ex: 35" value="${item.puissance||''}" onchange="setChItem(${i},'puissance',this.value)"></div>`:''}
         <div class="fld"><label>Année</label><input type="number" placeholder="ex: 2010" value="${item.annee||''}" onchange="setChItem(${i},'annee',this.value)"></div>
-        <div class="fld fc"><label>Observations</label><textarea rows="1" oninput="setChItem(${i},'obs',this.value)">${item.obs||''}</textarea></div>
+        ${isDistrib?`
+        <div class="sec-title">Calorifuge</div>
+        <div class="fld"><label>État du calorifuge</label><select onchange="setChItem(${i},'cal_etat',this.value)"><option value="">--</option>${calEtats.map(t=>`<option value="${t}" ${item.cal_etat===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Type d'isolation</label><select onchange="setChItem(${i},'cal_materiau',this.value)"><option value="">--</option>${calMateriaux.map(t=>`<option value="${t}" ${item.cal_materiau===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Épaisseur isolant (mm)</label><input type="number" placeholder="ex: 30" value="${item.cal_epaisseur||''}" onchange="setChItem(${i},'cal_epaisseur',this.value)"></div>
+        `:''}
+        ${isChaudiere?`
+        <div class="sec-title">Brûleur</div>
+        <div class="fld"><label>Type de brûleur</label><select onchange="setChItem(${i},'bruleur_type',this.value)"><option value="">--</option>${typesBruleur.map(t=>`<option value="${t}" ${item.bruleur_type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Marque brûleur</label><input type="text" placeholder="ex: Weishaupt" value="${item.bruleur_marque||''}" oninput="setChItem(${i},'bruleur_marque',this.value)"></div>
+        <div class="fld"><label>Modèle brûleur</label><input type="text" placeholder="ex: WG10" value="${item.bruleur_modele||''}" oninput="setChItem(${i},'bruleur_modele',this.value)"></div>
+        <div class="fld"><label>Puissance brûleur (kW)</label><input type="number" placeholder="ex: 40" value="${item.bruleur_puissance||''}" onchange="setChItem(${i},'bruleur_puissance',this.value)"></div>
+        <div class="fld"><label>Année brûleur</label><input type="number" value="${item.bruleur_annee||''}" onchange="setChItem(${i},'bruleur_annee',this.value)"></div>
+        <div class="fld"><label>Date dernier entretien</label><input type="text" placeholder="ex: 03/2024" value="${item.bruleur_entretien||''}" oninput="setChItem(${i},'bruleur_entretien',this.value)"></div>
+        `:''}
+        <div class="fld fc"><label>Remarques</label><textarea rows="1" oninput="setChItem(${i},'obs',this.value)">${item.obs||''}</textarea></div>
       </div>
       ${vetuPerfBlock('ch_'+i+'_v','ch_'+i+'_p',v=>setChInd(i,'vetu',v),v=>setChInd(i,'perf',v),item.vetu||'',item.perf||'')}
       ${photoBlock('ch_'+i,'Photo équipement chauffage '+(i+1))}
@@ -25418,10 +26067,12 @@ function renderVentilation(){
 
   const CATS_VE=[
     {id:'equip',label:'Équipement de ventilation',types:[
+      'VMC SF fixe',
       'VMC SF autoréglable',
       'VMC SF hygroréglable A','VMC SF hygroréglable B',
       'VMC DF avec échangeur (récupérateur thermique)',
-      'VMC DF enthalpique','VMC thermodynamique',
+      'VMC DF enthalpique',
+      'CTA thermodynamique',
       'VMC DF avec récupération géothermique',
       'VEC (ventilation par extraction centralisée)',
       'Extracteur ponctuel sur minuterie',
@@ -25429,31 +26080,22 @@ function renderVentilation(){
       'CTA (centrale traitement air)',
       'CTA avec récupération de chaleur',
       'CTA avec batteries eau chaude / froide',
-      'CTA avec roue thermodynamique',
       'Ventilation naturelle par conduits',
       'Ventilation naturelle par façades',
       'Puits canadien / provençal',
     ]},
-    {id:'etanch',label:"Étanchéité à l'air",types:[
-      "Classe A (n50 > 4 vol/h)","Classe B (n50 2-4 vol/h)",
-      "Classe C (n50 1-2 vol/h)","Classe D (n50 < 1 vol/h)",
-      "Test d'infiltrométrie réalisé","Non mesurée",
+    {id:'regul_t',label:'Équipement terminal ventilation',types:[
+      'Bouche autoréglable','Bouches hygroréglables (type A)','Bouches hygroréglables (type B)',
+      'Registre motorisé','VAV (boîte à débit variable)',
+      'Diffuseur à jet orientable','Diffuseur haute induction','Aucune',
     ]},
     {id:'gaines',label:'Gaines de ventilation',types:[
-      'Gaines rigides métal circulaires','Gaines rigides métal rectangulaires',
-      'Gaines rigides PVC','Gaines flexibles aluminium',
-      'Gaines isolées','Gaines non isolées',
-      'Réseau plénum','Conduits maçonnés',
+      'Acier galvanisé','Acier noir','PVC','Aluminium','Multicouche','Gaines flexibles','Conduits maçonnés','Autre'
     ]},
     {id:'regul_c',label:'Régulation centrale ventilation',types:[
       'Débit constant','Débit variable (DCV)',
       'Détection CO2','Détection présence',
-      "Régulation par qualité air (COV)",'GTB / GTC (KNX, BACnet)','Aucune',
-    ]},
-    {id:'regul_t',label:'Régulation terminale ventilation',types:[
-      'Bouche autoréglable','Bouche hygroréglable (hygro B)',
-      'Registre motorisé','VAV (boîte à débit variable)',
-      'Diffuseur à jet orientable','Diffuseur haute induction','Aucune',
+      "Régulation par qualité air (COV)",'GTB','GTC','Aucune',
     ]},
   ];
 
@@ -25463,24 +26105,43 @@ function renderVentilation(){
     c.ventilation_items.push({cat_id:catId,cat_label:cat?cat.label:'',nom:'',localisation:'',type:'',marque:'',annee:'',debit:'',obs:'',vetu:'',perf:''});
     save();render();
   }
-  function setVeItem(i,k,v){c.ventilation_items[i][k]=v;save();if(k==='cat_id'||k==='type')render();}
+  function setVeItem(i,k,v){
+    c.ventilation_items[i][k]=v;
+    if(k==='cat_id'){
+      const cat=CATS_VE.find(x=>x.id===v);
+      c.ventilation_items[i].cat_label=cat?cat.label:'';
+      c.ventilation_items[i].type='';
+    }
+    save();if(k==='cat_id'||k==='type')render();
+  }
   function setVeInd(i,type,val){if(c.ventilation_items[i][type]===val)c.ventilation_items[i][type]='';else c.ventilation_items[i][type]=val;save();render();}
   function delVeItem(i){const elem=c.ventilation_items[i];const nom=(elem&&(elem.nom||elem.type||elem.localisation))||'cet équipement de ventilation';if(!confirmDel(nom))return;const n=c.ventilation_items.length;c.ventilation_items.splice(i,1);shiftPhotos('ve_',i,n);save();render();}
   window.addVeItem=addVeItem;window.setVeItem=setVeItem;window.setVeInd=setVeInd;window.delVeItem=delVeItem;
 
   function renderVeCard(item,i){
     const cat=CATS_VE.find(x=>x.id===item.cat_id)||{types:[]};
+    const isGaines=(item.cat_id==='gaines');
+    const calEtats=['Présence sur l\'ensemble des réseaux','Présence avec quelques défauts','Présence ponctuelle','Absence de calorifuge'];
+    const calMateriaux=['Caoutchouc synthétique','Laine de verre revêtue film PVC','Laine de verre revêtue coque aluminium','Laine d\'amiante','Aucune'];
     return `<div class="card">
       <div class="ch"><div class="ct">${item.nom||item.type||item.cat_label||('Équipement '+(i+1))}</div><button class="del-btn" onclick="delVeItem(${i})">Supprimer</button></div>
       <div class="g2">
         <div class="fld"><label>Catégorie</label><select onchange="setVeItem(${i},'cat_id',this.value)">${CATS_VE.map(x=>`<option value="${x.id}" ${item.cat_id===x.id?'selected':''}>${x.label}</option>`).join('')}</select></div>
-        <div class="fld"><label>Type</label><select onchange="setVeItem(${i},'type',this.value)"><option value="">--</option>${cat.types.map(t=>`<option value="${t}" ${item.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>${isGaines?'Type (matériau)':'Type'}</label><select onchange="setVeItem(${i},'type',this.value)"><option value="">--</option>${cat.types.map(t=>`<option value="${t}" ${item.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
         <div class="fld"><label>Nom / Référence</label><input type="text" placeholder="ex: VMC cuisine" value="${item.nom||''}" oninput="setVeItem(${i},'nom',this.value)"></div>
         <div class="fld"><label>Localisation</label><input list="loc-datalist" type="text" placeholder="ex: Combles" value="${item.localisation||''}" oninput="setVeItem(${i},'localisation',this.value)"></div>
         <div class="fld"><label>Marque</label><input type="text" placeholder="ex: Aldes" value="${item.marque||''}" oninput="setVeItem(${i},'marque',this.value)"></div>
         <div class="fld"><label>Modèle</label><input type="text" placeholder="ex: T.Flow Hygro+" value="${item.modele||''}" oninput="setVeItem(${i},'modele',this.value)"></div>
-        <div class="fld"><label>Débit (m³/h)</label><input type="number" placeholder="ex: 500" value="${item.debit||''}" onchange="setVeItem(${i},'debit',this.value)"></div>
-        <div class="fld fc"><label>Observations</label><textarea rows="1" oninput="setVeItem(${i},'obs',this.value)">${item.obs||''}</textarea></div>
+        ${!isGaines?`<div class="fld"><label>Puissance (W)</label><input type="number" placeholder="ex: 120" value="${item.puissance||''}" onchange="setVeItem(${i},'puissance',this.value)"></div>`:''}
+        ${!isGaines?`<div class="fld"><label>Débit (m³/h)</label><input type="number" placeholder="ex: 500" value="${item.debit||''}" onchange="setVeItem(${i},'debit',this.value)"></div>`:''}
+        <div class="fld"><label>Année</label><input type="number" placeholder="ex: 2015" value="${item.annee||''}" onchange="setVeItem(${i},'annee',this.value)"></div>
+        ${isGaines?`
+        <div class="sec-title">Calorifuge</div>
+        <div class="fld"><label>État du calorifuge</label><select onchange="setVeItem(${i},'cal_etat',this.value)"><option value="">--</option>${calEtats.map(t=>`<option value="${t}" ${item.cal_etat===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Type d'isolation</label><select onchange="setVeItem(${i},'cal_materiau',this.value)"><option value="">--</option>${calMateriaux.map(t=>`<option value="${t}" ${item.cal_materiau===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Épaisseur isolant (mm)</label><input type="number" placeholder="ex: 30" value="${item.cal_epaisseur||''}" onchange="setVeItem(${i},'cal_epaisseur',this.value)"></div>
+        `:''}
+        <div class="fld fc"><label>Remarques</label><textarea rows="1" oninput="setVeItem(${i},'obs',this.value)">${item.obs||''}</textarea></div>
       </div>
       ${vetuPerfBlock('ve_'+i+'_v','ve_'+i+'_p',v=>setVeInd(i,'vetu',v),v=>setVeInd(i,'perf',v),item.vetu||'',item.perf||'')}
       ${photoBlock('ve_'+i,'Photo équipement ventilation '+(i+1))}
@@ -25507,32 +26168,59 @@ function renderEcs(){
   const c=S.cvc;
   if(!c.ecs_items) c.ecs_items=[];
   const CATS_ECS=[
-    {id:'prod',label:'Production ECS',types:['Ballon électrique','Ballon thermodynamique','Pompe à chaleur','Préparateur ECS indépendant','Capteurs solaires thermiques','Chauffe-bain','Chaudière dédiée','Échangeur','Commun avec chauffage (chaudière)','Commun avec chauffage (PAC)','Commun avec chauffage (sous-station)']},
+    {id:'prod',label:'Production ECS',types:['Ballon électrique','Ballon thermodynamique','Pompe à chaleur','Préparateur ECS indépendant','Capteurs solaires thermiques','Chauffe-bain','Chaudière dédiée','Échangeur calorifugé','Échangeur non calorifugé','Commun avec chauffage (chaudière)','Commun avec chauffage (PAC)','Commun avec chauffage (sous-station)']},
     {id:'stock',label:'Stockage ECS',types:['Ballon tampon','Ballon de stockage','Ballon stratifié','Capacité instantanée']},
-    {id:'distrib',label:'Distribution ECS',types:['Réseau avec bouclage','Réseau sans bouclage','Réseau tracé électriquement','Réseau isolé','Réseau non isolé']},
-    {id:'aux',label:'Auxiliaire ECS',types:['Pompe de circulation','Pompe de bouclage','Échangeur à plaques','Vase expansion']},
+    {id:'distrib',label:'Distribution ECS',types:['Acier noir','Acier galvanisé','Cuivre','PVC','Multicouche','PER','Autre']},
+    {id:'aux',label:'Auxiliaire ECS',types:['Pompe vitesse constante','Pompe vitesse variable','Pompe simple vitesse constante','Pompe simple vitesse variable','Pompe double vitesse constante','Pompe double vitesse variable','Pompe haute efficacité (ErP)','Pompe de bouclage','Échangeur à plaques','Vase expansion','Disconnecteur / Disconnecteur BA','Adoucisseur','Filtre anti-boue magnétique']},
     {id:'regul',label:'Régulation centrale ECS',types:['Thermostat simple','Programmateur','Régulation solaire','GTB / GTC','Aucune']},
   ];
   function addEcsItem(catId){if(!c.ecs_items)c.ecs_items=[];const cat=CATS_ECS.find(x=>x.id===catId);c.ecs_items.push({cat_id:catId,cat_label:cat?cat.label:'',nom:'',localisation:'',type:'',marque:'',annee:'',puissance:'',obs:'',vetu:'',perf:''});save();render();}
-  function setEcsItem(i,k,v){c.ecs_items[i][k]=v;save();if(k==='cat_id'||k==='type')render();}
+  function setEcsItem(i,k,v){
+    c.ecs_items[i][k]=v;
+    if(k==='cat_id'){
+      const cat=CATS_ECS.find(x=>x.id===v);
+      c.ecs_items[i].cat_label=cat?cat.label:'';
+      c.ecs_items[i].type='';
+    }
+    save();if(k==='cat_id'||k==='type')render();
+  }
   function setEcsInd(i,t,v){if(c.ecs_items[i][t]===v)c.ecs_items[i][t]='';else c.ecs_items[i][t]=v;save();render();}
   function delEcsItem(i){const elem=c.ecs_items[i];const nom=(elem&&(elem.nom||elem.type||elem.localisation))||'cet équipement ECS';if(!confirmDel(nom))return;const n=c.ecs_items.length;c.ecs_items.splice(i,1);shiftPhotos('ecs_ph_',i,n);save();render();}
   window.addEcsItem=addEcsItem;window.setEcsItem=setEcsItem;window.setEcsInd=setEcsInd;window.delEcsItem=delEcsItem;
   function renderEcsCard(item,i){
     const cat=CATS_ECS.find(x=>x.id===item.cat_id)||{types:[]};
+    const catId=item.cat_id;
+    const isDistribEcs=(catId==='distrib');
+    const calEtats=['Présence sur l\'ensemble des réseaux','Présence avec quelques défauts','Présence ponctuelle','Absence de calorifuge'];
+    const calMateriaux=['Caoutchouc synthétique','Laine de verre revêtue film PVC','Laine de verre revêtue coque aluminium','Laine d\'amiante','Aucune'];
+    // Champs pertinents par catégorie ECS
+    // - prod : marque, modèle, puissance, volume, année
+    // - stock : marque, modèle, volume, année (pas de puissance, c'est un réservoir)
+    // - distrib : marque, modèle, année + bloc calorifuge (pas de puissance/volume)
+    // - aux : marque, modèle, puissance, année (pas de volume)
+    // - regul : marque, modèle, année (ni puissance ni volume)
+    const showPuissance=(catId==='prod' || catId==='aux');
+    const showVolume=(catId==='prod' || catId==='stock');
     return `<div class="card">
       <div class="ch"><div class="ct">${item.nom||item.type||item.cat_label||('Équipement '+(i+1))}</div><button class="del-btn" onclick="delEcsItem(${i})">Supprimer</button></div>
       <div class="g2">
         <div class="fld"><label>Catégorie</label><select onchange="setEcsItem(${i},'cat_id',this.value)">${CATS_ECS.map(x=>`<option value="${x.id}" ${item.cat_id===x.id?'selected':''}>${x.label}</option>`).join('')}</select></div>
-        <div class="fld"><label>Type</label><select onchange="setEcsItem(${i},'type',this.value)"><option value="">--</option>${cat.types.map(t=>`<option value="${t}" ${item.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>${isDistribEcs?'Type (matériau du tube)':'Type'}</label><select onchange="setEcsItem(${i},'type',this.value)"><option value="">--</option>${cat.types.map(t=>`<option value="${t}" ${item.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        ${isDistribEcs?`<div class="fld"><label>Nature du réseau</label><select onchange="setEcsItem(${i},'nature',this.value)"><option value="">--</option>${['Avec bouclage','Sans bouclage','Autre'].map(t=>`<option value="${t}" ${item.nature===t?'selected':''}>${t}</option>`).join('')}</select></div>`:''}
         <div class="fld"><label>Nom / Référence</label><input type="text" placeholder="ex: Ballon ECS RDC" value="${item.nom||''}" oninput="setEcsItem(${i},'nom',this.value)"></div>
         <div class="fld"><label>Localisation</label><input list="loc-datalist" type="text" value="${item.localisation||''}" oninput="setEcsItem(${i},'localisation',this.value)"></div>
         <div class="fld"><label>Marque</label><input type="text" placeholder="ex: Atlantic" value="${item.marque||''}" oninput="setEcsItem(${i},'marque',this.value)"></div>
         <div class="fld"><label>Modèle</label><input type="text" placeholder="ex: Vertigo 300L" value="${item.modele||''}" oninput="setEcsItem(${i},'modele',this.value)"></div>
-        <div class="fld"><label>Puissance (kW)</label><input type="number" step="0.1" placeholder="ex: 3" value="${item.puissance||''}" oninput="setEcsItem(${i},'puissance',this.value)"></div>
-        <div class="fld"><label>Volume (L)</label><input type="number" placeholder="ex: 300" value="${item.volume||''}" oninput="setEcsItem(${i},'volume',this.value)"></div>
+        ${showPuissance?`<div class="fld"><label>Puissance (kW)</label><input type="number" step="0.1" placeholder="ex: 3" value="${item.puissance||''}" oninput="setEcsItem(${i},'puissance',this.value)"></div>`:''}
+        ${showVolume?`<div class="fld"><label>Volume (L)</label><input type="number" placeholder="ex: 300" value="${item.volume||''}" oninput="setEcsItem(${i},'volume',this.value)"></div>`:''}
         <div class="fld"><label>Année</label><input type="number" value="${item.annee||''}" onchange="setEcsItem(${i},'annee',this.value)"></div>
-        <div class="fld fc"><label>Observations</label><textarea rows="1" oninput="setEcsItem(${i},'obs',this.value)">${item.obs||''}</textarea></div>
+        ${isDistribEcs?`
+        <div class="sec-title">Calorifuge</div>
+        <div class="fld"><label>État du calorifuge</label><select onchange="setEcsItem(${i},'cal_etat',this.value)"><option value="">--</option>${calEtats.map(t=>`<option value="${t}" ${item.cal_etat===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Type d'isolation</label><select onchange="setEcsItem(${i},'cal_materiau',this.value)"><option value="">--</option>${calMateriaux.map(t=>`<option value="${t}" ${item.cal_materiau===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fld"><label>Épaisseur isolant (mm)</label><input type="number" placeholder="ex: 30" value="${item.cal_epaisseur||''}" onchange="setEcsItem(${i},'cal_epaisseur',this.value)"></div>
+        `:''}
+        <div class="fld fc"><label>Remarques</label><textarea rows="1" oninput="setEcsItem(${i},'obs',this.value)">${item.obs||''}</textarea></div>
       </div>
       ${vetuPerfBlock('ecs_'+i+'_v','ecs_'+i+'_p',v=>setEcsInd(i,'vetu',v),v=>setEcsInd(i,'perf',v),item.vetu||'',item.perf||'')}
       ${photoBlock('ecs_ph_'+i,'Photo ECS '+(i+1))}
@@ -25581,7 +26269,7 @@ function renderEclairage(){
       </div>
       <div class="fld"><label>Type de source</label><select onchange="setEcl(${i},'type',this.value)"><option value="">--</option>${selOpts(srcs,e.type)}</select></div>
       <div class="fld"><label>Régulation / Pilotage</label><select onchange="setEcl(${i},'detect',this.value)"><option value="">--</option>${selOpts(dets,e.detect)}</select></div>
-      <div class="fld fc"><label>Observations</label><textarea rows="1" onchange="setEcl(${i},'obs',this.value)">${e.obs||''}</textarea></div>
+      <div class="fld fc"><label>Remarques</label><textarea rows="1" onchange="setEcl(${i},'obs',this.value)">${e.obs||''}</textarea></div>
     </div>
     ${vetuPerfBlock('e_'+i+'_v','e_'+i+'_p',v=>setEclInd(i,'vetu',v),v=>setEclInd(i,'perf',v),e.vetu||'',e.perf||'')}
     ${photoBlock('eclai_'+i,'Photo zone '+(i+1))}
@@ -25610,20 +26298,24 @@ function renderUsages(){
       </div>
       ${u.type_id==='custom'?`<div class="fld"><label>Nom personnalisé</label><input type="text" placeholder="ex: Lave-vaisselle industriel" value="${u.label||''}" oninput="setUsage(${i},'label',this.value)"></div>`:'<div class="fld"></div>'}
       ${(u.type_id && u.type_id!=='custom' && USAGES_APPAREILS[u.type_id] && USAGES_APPAREILS[u.type_id].length>0)?`
-      <div class="fld fc"><label>Types d'appareils (cocher ceux relevés sur site)</label>
-        <div class="cll" style="margin-top:4px">
+      <div class="fld fc"><label>Appareils relevés sur site — cocher, renseigner puissance unitaire et nombre</label>
+        <div class="app-list" style="margin-top:6px;display:flex;flex-direction:column;gap:8px">
           ${USAGES_APPAREILS[u.type_id].map(t=>{
+            const safeT=t.replace(/'/g,"\\'");
+            const detail=(u.app_detail&&u.app_detail[t])||{};
             const checked=(u.appareils||[]).includes(t);
-            return `<div class="cli ${checked?'on':''}" onclick="toggleUsageApp(${i},'${t.replace(/'/g,"\\'")}')">
-              <div class="clb">${checked?'<svg width="10" height="10" viewBox="0 0 10 10"><polyline points="1.5,5 4,7.5 8.5,2.5" fill="none" stroke="white" stroke-width="2.2"/></svg>':''}</div>
-              <span class="clt">${t}</span>
+            return `<div class="app-row" style="display:grid;grid-template-columns:30px 1fr 130px 90px;gap:10px;align-items:center;padding:8px 10px;background:${checked?'#F0F4FA':'#FAFBFC'};border:1.5px solid ${checked?'var(--navy)':'#E5E7EB'};border-radius:8px;transition:all .15s;box-shadow:${checked?'0 1px 3px rgba(43,77,122,0.15)':'none'}">
+              <div onclick="toggleUsageApp(${i},'${safeT}')" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:${checked?'var(--navy)':'#fff'};border:2px solid ${checked?'var(--navy)':'#CBD5E0'};cursor:pointer;box-shadow:${checked?'0 2px 4px rgba(43,77,122,0.25)':'0 1px 2px rgba(0,0,0,0.05)'};transition:all .15s">
+                ${checked?'<svg width="16" height="16" viewBox="0 0 16 16"><polyline points="3,8 6.5,11.5 13,4.5" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}
+              </div>
+              <span style="font-size:14px;color:var(--text);cursor:pointer;font-weight:${checked?'600':'normal'}" onclick="toggleUsageApp(${i},'${safeT}')">${t}</span>
+              <input type="number" placeholder="Puissance (W)" value="${detail.puissance||''}" oninput="setUsageApp(${i},'${safeT}','puissance',this.value)" style="padding:7px 9px;border:1px solid #E5E7EB;border-radius:5px;font-size:13px;font-family:inherit">
+              <input type="number" placeholder="Nb" value="${detail.nb||''}" oninput="setUsageApp(${i},'${safeT}','nb',this.value)" style="padding:7px 9px;border:1px solid #E5E7EB;border-radius:5px;font-size:13px;font-family:inherit">
             </div>`;
           }).join('')}
         </div>
       </div>`:`<div class="fld"><label>Type d'appareil</label><input type="text" placeholder="ex: Ordinateur portable" value="${u.type_appareil||''}" oninput="setUsage(${i},'type_appareil',this.value)"></div>`}
-      <div class="fld"><label>Marque</label><input type="text" placeholder="ex: Dell" value="${u.marque||''}" oninput="setUsage(${i},'marque',this.value)"></div>
-      <div class="fld"><label>Modèle</label><input type="text" placeholder="ex: Latitude 5540" value="${u.modele||''}" oninput="setUsage(${i},'modele',this.value)"></div>
-      <div class="fld fc"><label>Observations</label><textarea rows="1" placeholder="Localisation, usage réel, remarques..." oninput="setUsage(${i},'obs',this.value)">${u.obs||''}</textarea></div>
+      <div class="fld fc"><label>Remarques</label><textarea rows="1" placeholder="État, contraintes, usage réel..." oninput="setUsage(${i},'obs',this.value)">${u.obs||''}</textarea></div>
     </div>
     ${vetuPerfBlock('u_'+i+'_v','u_'+i+'_p',v=>setUsageInd(i,'vetu',v),v=>setUsageInd(i,'perf',v),u.vetu||'',u.perf||'')}
     ${photoBlock('usage_'+i,'Photo équipement '+(i+1))}
@@ -25679,7 +26371,7 @@ function renderEnr(){
       <div class="fld"><label>Surface (m²)</label><input type="number" placeholder="ex: 40" value="${e.surface||''}" onchange="setEnr(${i},'surface',this.value)"></div>
       <div class="fld"><label>Année installation</label><input type="number" placeholder="ex: 2018" value="${e.annee||''}" onchange="setEnr(${i},'annee',this.value)"></div>
       <div class="fld"><label>Localisation</label><input list="loc-datalist" type="text" placeholder="ex: Toiture principale" value="${e.localisation||''}" oninput="setEnr(${i},'localisation',this.value)"></div>
-      <div class="fld fc"><label>Observations</label><textarea rows="1" oninput="setEnr(${i},'obs',this.value)">${e.obs||''}</textarea></div>
+      <div class="fld fc"><label>Remarques</label><textarea rows="1" oninput="setEnr(${i},'obs',this.value)">${e.obs||''}</textarea></div>
     </div>
     ${vetuPerfBlock('enr_'+i+'_v','enr_'+i+'_p',v=>setEnrInd(i,'vetu',v),v=>setEnrInd(i,'perf',v),e.vetu||'',e.perf||'')}
     ${photoBlock('enr_'+i,'Photo EnR '+(i+1))}
@@ -26121,6 +26813,8 @@ function setupSkipFile(){
 })();
 
 load();render();updateMeta();fsUpdatePill();
+// Réhydrate les photos depuis IndexedDB en arrière-plan
+loadPhotosFromIDB();
 
 // Avertir si on quitte la page avec des données non sécurisées
 window.addEventListener('beforeunload',(e)=>{
