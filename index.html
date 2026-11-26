@@ -23693,6 +23693,493 @@ function matListForParoi(cat){
 const MUR_TYPES = ['Mur sur extérieur','Mur sur local non chauffé','Mur sur terre-plein','Mur sur local chauffé'];
 const PH_TYPES = ['Combles perdus','Rampants','Toiture-terrasse','Plancher haut sur local non chauffé','Plancher haut sur local chauffé','Surface vitrée en plancher haut'];
 const PB_TYPES = ['Plancher bas sur terre-plein','Plancher bas sur extérieur','Plancher bas sur local non chauffé','Plancher bas sur local chauffé'];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VALEURS DE RÉFÉRENCE CEE (Certificats d'Économies d'Énergie)
+// Source : BAR-EN-101 (Isolation des murs), BAR-EN-102 (Planchers bas),
+//          BAR-EN-103 (Planchers hauts), BAR-EN-104 (Fenêtres).
+// Valeurs utilisées pour afficher la comparaison "Respecte / Ne respecte pas"
+// dans l'app, le rapport Word et l'export Excel.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Tableau R minimum pour primes CEE (m².K/W) — selon usage logement / tertiaire
+const CEE_R_TABLE = [
+  {label:'Mur',                           logement:3.7, tertiaire:3.7},
+  {label:'Plancher bas',                  logement:3.0, tertiaire:3.0},
+  {label:'Toiture isolée sous rampant',   logement:6.0, tertiaire:6.0},
+  {label:'Combles perdus',                logement:7.0, tertiaire:6.0},
+  {label:'Toiture terrasse',              logement:4.5, tertiaire:4.5},
+];
+
+// Tableau Uw / Sw pour menuiseries CEE
+const CEE_FEN_TABLE = [
+  {label:'Fenêtre',         uw:1.3, sw:0.30},
+  {label:'Porte-fenêtre',   uw:1.7, sw:0.36},
+  {label:'Fenêtre de toit', uw:1.5, sw:0.36},
+];
+
+// Détermine si le bâtiment est à usage logement (par défaut oui)
+function isLogementCee(typeBat){
+  if(!typeBat) return true;
+  const t = String(typeBat).toLowerCase();
+  return t.includes('maison') || t.includes('logement') || t.includes('résidence')
+      || t.includes('foyer') || t.includes('mixte');
+}
+
+// Retourne la valeur R CEE requise (m².K/W) pour une paroi donnée.
+// catKey : 'mur' | 'ph' | 'pb' | 'pi'
+// sousType : libellé du sous-type de la paroi (ex: "Combles perdus", "Toiture-terrasse")
+// typeBat : type du bâtiment (pour choisir logement/tertiaire)
+function getCeeR(catKey, sousType, typeBat){
+  const log = isLogementCee(typeBat);
+  const s = String(sousType||'').toLowerCase();
+  if(catKey === 'mur') return 3.7;
+  if(catKey === 'pb' || catKey === 'pi') return 3.0;
+  if(catKey === 'ph'){
+    if(s.includes('terrasse')) return 4.5;
+    if(s.includes('rampant')) return 6.0;
+    if(s.includes('comble')) return log ? 7.0 : 6.0;
+    if(s.includes('local non chauffé')) return log ? 7.0 : 6.0;
+    return log ? 7.0 : 6.0;
+  }
+  // Fallback par matching texte libre
+  const c = String(catKey||'').toLowerCase();
+  if(c.includes('mur')) return 3.7;
+  if(c.includes('plancher bas')) return 3.0;
+  if(c.includes('plancher haut') || c.includes('toiture')){
+    if(s.includes('terrasse')) return 4.5;
+    if(s.includes('rampant')) return 6.0;
+    return log ? 7.0 : 6.0;
+  }
+  return null;
+}
+
+// Retourne la valeur Uw CEE requise (W/m².K) selon le type de menuiserie
+function getCeeUw(menuType){
+  const t = String(menuType||'').toLowerCase();
+  if(t.includes('toit') || t.includes('lanterneau')) return 1.5;
+  if(t.includes('porte')) return 1.7;
+  if(t.includes('fenêtre') || t.includes('vitrée') || t.includes('rideau')) return 1.3;
+  return 1.3; // défaut
+}
+// Retourne la valeur Sw CEE requise selon le type de menuiserie
+function getCeeSw(menuType){
+  const t = String(menuType||'').toLowerCase();
+  if(t.includes('toit') || t.includes('lanterneau')) return 0.36;
+  if(t.includes('porte')) return 0.36;
+  return 0.30;
+}
+
+// Compare une valeur mesurée R (ou Uw) à la référence CEE.
+// Pour R : ok si R_mesure >= R_cee (plus = mieux).
+// Pour U : ok si U_mesure <= U_cee (moins = mieux).
+// Retourne {ok: bool|null, text: string, color: 'green'|'red'|'gray'}
+function compareCeeR(rMesure, rCee){
+  if(rCee == null || !isFinite(rCee)) return {ok:null, text:'Valeur CEE non définie', color:'gray'};
+  if(rMesure == null || !isFinite(rMesure)) return {ok:null, text:'R isolant non renseigné', color:'gray'};
+  if(rMesure >= rCee) return {ok:true, text:'Respecte le standard CEE', color:'green'};
+  return {ok:false, text:'Ne respecte pas le standard CEE', color:'red'};
+}
+function compareCeeU(uMesure, uCee){
+  if(uCee == null || !isFinite(uCee)) return {ok:null, text:'Valeur CEE non définie', color:'gray'};
+  if(uMesure == null || !isFinite(uMesure)) return {ok:null, text:'Uw non calculé', color:'gray'};
+  if(uMesure <= uCee) return {ok:true, text:'Respecte le standard CEE', color:'green'};
+  return {ok:false, text:'Ne respecte pas le standard CEE', color:'red'};
+}
+
+// Retourne le R isolant d'une paroi, en 2 étages :
+//   1. Si d.r_manual est saisi (valeur forcée) → on l'utilise
+//   2. Sinon → fallback sur le calcul automatique depuis matériaux/épaisseurs
+// Retourne null si aucune des deux n'est disponible.
+function getParoiR(d){
+  if(d && d.r_manual != null && String(d.r_manual).trim() !== ''){
+    const v = parseFloat(String(d.r_manual).replace(',','.'));
+    if(isFinite(v)) return v;
+  }
+  if(d && typeof calcR === 'function'){
+    const auto = calcR(d.e_paroi, d.mat_paroi, d.e_iso, d.mat_iso);
+    if(auto != null && isFinite(auto)) return auto;
+  }
+  return null;
+}
+// Retourne {value, source} : value = R retenu, source = 'manual' | 'calc' | null
+function getParoiRInfo(d){
+  if(d && d.r_manual != null && String(d.r_manual).trim() !== ''){
+    const v = parseFloat(String(d.r_manual).replace(',','.'));
+    if(isFinite(v)) return {value: v, source: 'manual'};
+  }
+  if(d && typeof calcR === 'function'){
+    const auto = calcR(d.e_paroi, d.mat_paroi, d.e_iso, d.mat_iso);
+    if(auto != null && isFinite(auto)) return {value: auto, source: 'calc'};
+  }
+  return {value: null, source: null};
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODULE COUPE DE PAROI
+// Génère un schéma SVG de la coupe (couches superposées) pour chaque paroi.
+// Peut être généré automatiquement depuis les données saisies, ou édité
+// manuellement par l'utilisateur. Utilisé dans l'export Word à la place du
+// placeholder "zone réservée pour les schémas COMETH".
+// Adapté du mini-app standalone "Coupe de paroi · OBJECTIF7".
+// ═══════════════════════════════════════════════════════════════════════════
+const COUPE = (function(){
+  // Motifs disponibles
+  const MOTIFS = {
+    plein:'Plein',vide:"Vide / lame d'air",isolant:'Isolant fibreux',
+    hachures:'Hachures (panneau)',croisillons:'Hachures croisées',
+    tasseaux:'Tasseaux (coupe)',membrane:'Membrane / film',
+    beton:'Béton',pointille:'Pointillé (plâtre, enduit)'
+  };
+
+  // Table de correspondance matériau → (motif, couleur) pour auto-génération
+  // Clé : val du matériau (ex: 'beton', 'ldv'), valeur : {motif, couleur}
+  const MAT_RENDU = {
+    // === Isolants (motif isolant, couleur beige/jaune pâle) ===
+    ldv:{motif:'isolant',couleur:'#fbf0c2'},ldv_s:{motif:'isolant',couleur:'#fbf0c2'},
+    ldr:{motif:'isolant',couleur:'#f4e0a8'},ldr_s:{motif:'isolant',couleur:'#f4e0a8'},
+    pse:{motif:'plein',couleur:'#ffffff'},xps:{motif:'plein',couleur:'#e8f0ff'},
+    pur_p:{motif:'plein',couleur:'#fce9d8'},pur:{motif:'plein',couleur:'#fce9d8'},
+    pir:{motif:'plein',couleur:'#f6e7a6'},
+    ouate_s:{motif:'isolant',couleur:'#e8dcc0'},ouate_p:{motif:'isolant',couleur:'#e8dcc0'},
+    fbois:{motif:'isolant',couleur:'#d4b58a'},
+    liege:{motif:'isolant',couleur:'#c9a66b'},liege_e:{motif:'isolant',couleur:'#c9a66b'},
+    chanvre:{motif:'isolant',couleur:'#d8c898'},lin:{motif:'isolant',couleur:'#dcd0a0'},
+    mouton:{motif:'isolant',couleur:'#e5dcc8'},
+    perlite:{motif:'isolant',couleur:'#e0e0e0'},
+    phenol:{motif:'plein',couleur:'#f8d4a0'},
+    aerogel:{motif:'plein',couleur:'#e8e8f0'},
+    verre_cell:{motif:'plein',couleur:'#3a3a4a'},
+    // === Murs (béton, briques, pierre, bois) ===
+    beton:{motif:'beton',couleur:'#c9c9c9'},beton_a:{motif:'beton',couleur:'#c9c9c9'},
+    beton_b:{motif:'beton',couleur:'#c9c9c9'},
+    btc:{motif:'hachures',couleur:'#d8d4ca'},
+    beton_ch:{motif:'hachures',couleur:'#d0c9b0'},beton_bo:{motif:'hachures',couleur:'#c8b088'},
+    brique_c:{motif:'croisillons',couleur:'#c86a4a'},
+    brique_mono:{motif:'croisillons',couleur:'#c86a4a'},
+    brique_p:{motif:'croisillons',couleur:'#b85a3a'},
+    parpaing_g:{motif:'hachures',couleur:'#b8b8b8'},parpaing_p:{motif:'hachures',couleur:'#a8a8a8'},
+    calcaire:{motif:'pointille',couleur:'#e0d8c0'},calcaire_d:{motif:'pointille',couleur:'#d0c8b0'},
+    meuliere:{motif:'pointille',couleur:'#b89a78'},pierre_t:{motif:'pointille',couleur:'#c8b898'},
+    granit:{motif:'pointille',couleur:'#808080'},
+    obois_g:{motif:'hachures',couleur:'#d4b58a'},obois:{motif:'hachures',couleur:'#d4b58a'},
+    clt:{motif:'hachures',couleur:'#d4b080'},
+    metal:{motif:'plein',couleur:'#a0a4b0'},alu:{motif:'plein',couleur:'#c8ccd4'},
+    bardage_bois:{motif:'hachures',couleur:'#b08860'},
+    terre:{motif:'pointille',couleur:'#b89880'},paille:{motif:'isolant',couleur:'#e8d898'},
+    platre:{motif:'pointille',couleur:'#ececec'},colombage:{motif:'hachures',couleur:'#b08860'},
+    // === Planchers hauts ===
+    tuile_tc:{motif:'hachures',couleur:'#b05030'},tuile_beton:{motif:'hachures',couleur:'#909090'},
+    tuile_plate:{motif:'hachures',couleur:'#a04020'},
+    ardoise:{motif:'plein',couleur:'#404048'},ardoise_fc:{motif:'plein',couleur:'#606068'},
+    bac_acier:{motif:'plein',couleur:'#a0a4b0'},bac_dp:{motif:'plein',couleur:'#a0a4b0'},
+    zinc:{motif:'plein',couleur:'#909098'},cuivre:{motif:'plein',couleur:'#b87850'},
+    chaume:{motif:'isolant',couleur:'#d8c08c'},shingle:{motif:'plein',couleur:'#585858'},
+    etan_bit:{motif:'membrane',couleur:'#2b2b2b'},epdm:{motif:'membrane',couleur:'#1a1a1a'},
+    mb_pvc:{motif:'membrane',couleur:'#4a4a4a'},tv:{motif:'isolant',couleur:'#6a9a4a'},
+    beton_tt:{motif:'beton',couleur:'#c9c9c9'},
+    charp_bois:{motif:'hachures',couleur:'#b08860'},charp_metal:{motif:'plein',couleur:'#a0a4b0'},
+    dalle_beton:{motif:'beton',couleur:'#c9c9c9'},hourdis_b:{motif:'beton',couleur:'#c9c9c9'},
+    hourdis_pse:{motif:'plein',couleur:'#f0f0f0'},
+    plafsus:{motif:'pointille',couleur:'#ececec'},voutain:{motif:'croisillons',couleur:'#c86a4a'},
+    // === Planchers bas ===
+    dalle_tp:{motif:'beton',couleur:'#c9c9c9'},dalle_vs:{motif:'beton',couleur:'#c9c9c9'},
+    dalle_ss:{motif:'beton',couleur:'#c9c9c9'},dalle_paf:{motif:'beton',couleur:'#c9c9c9'},
+    pb_bois:{motif:'hachures',couleur:'#b08860'},pb_mixte:{motif:'hachures',couleur:'#a08870'},
+    pb_acier:{motif:'plein',couleur:'#a0a4b0'},carrelage:{motif:'pointille',couleur:'#e6e0d4'},
+  };
+
+  // Rendu par défaut si matériau inconnu
+  const DEFAULT_RENDU = {motif:'plein',couleur:'#d6d6d6'};
+
+  // Rendu d'une finition texte libre (plâtre, enduit, bardage...) — déduit par mots-clés
+  function renduFromFinition(texte){
+    const s = String(texte||'').toLowerCase();
+    if(!s) return {motif:'pointille',couleur:'#ececec',name:'Finition'};
+    if(/plât?re|placo|plaque/.test(s)) return {motif:'pointille',couleur:'#ececec'};
+    if(/enduit|crépi|crepi/.test(s)) return {motif:'pointille',couleur:'#e3ddd2'};
+    if(/bardage.*(bois|m[eé]l[eè]ze|douglas)/.test(s)) return {motif:'hachures',couleur:'#b08860'};
+    if(/bardage|t[ôo]le|acier|m[eé]tal/.test(s)) return {motif:'plein',couleur:'#a0a4b0'};
+    if(/zinc/.test(s)) return {motif:'plein',couleur:'#909098'};
+    if(/brique/.test(s)) return {motif:'croisillons',couleur:'#c86a4a'};
+    if(/carrel/.test(s)) return {motif:'pointille',couleur:'#e6e0d4'};
+    if(/moquette|parquet|lino|vinyle|pvc.*sol/.test(s)) return {motif:'hachures',couleur:'#b08860'};
+    if(/membrane|pare[- ]?vap|pare[- ]?pluie|frein/.test(s)) return {motif:'membrane',couleur:'#3d9be0'};
+    return {motif:'pointille',couleur:'#ececec'};
+  }
+
+  // Résout un matériau (val, ex: 'beton') en {motif, couleur, label}
+  function renduForMat(val, matList){
+    const r = MAT_RENDU[val] || DEFAULT_RENDU;
+    const entry = (matList||[]).find(m=>m.val===val);
+    return {...r, label: entry ? entry.label : ''};
+  }
+
+  // Trouve le label d'un matériau à partir de sa val (cherche dans toutes les listes)
+  function labelForMat(val){
+    if(!val) return '';
+    const all = [].concat(MAT_MUR, MAT_PH, MAT_PB, MAT_ISO);
+    const e = all.find(m=>m.val===val);
+    return e ? e.label : val;
+  }
+
+  // ═══ GÉNÉRATION AUTOMATIQUE d'une coupe à partir des données paroi ═══
+  // Construit la séquence de couches ext → int (pour mur) ou dessus → dessous (plancher)
+  // selon le type d'isolation (ITI, ITE, sous-dalle, etc.)
+  function generateFromData(d, cat){
+    const layers = [];
+    const orient = (cat==='mur' || cat==='pi') ? 'v' : 'h';
+
+    // Épaisseurs (cm → mm)
+    const eFinExt = parseFloat(String(d.e_finition_ext||'').replace(',','.')) * 10 || 0;
+    const eParoi  = parseFloat(String(d.e_paroi||'').replace(',','.')) * 10 || 0;
+    const eIso    = parseFloat(String(d.e_iso||'').replace(',','.')) * 10 || 0;
+    const eFinInt = parseFloat(String(d.e_finition_int||'').replace(',','.')) * 10 || 0;
+
+    const matList = matListForParoi(cat);
+    const rParoi = d.mat_paroi ? renduForMat(d.mat_paroi, matList) : null;
+    const rIso   = d.mat_iso   ? renduForMat(d.mat_iso, MAT_ISO) : null;
+    const rFinExt= renduFromFinition(d.finition_ext);
+    const rFinInt= renduFromFinition(d.finition_int);
+
+    const typeIso = d.type_iso || '';
+
+    // Finition extérieure (si épaisseur > 0)
+    if(eFinExt > 0){
+      layers.push({
+        nom: d.finition_ext || 'Finition ext.',
+        e: eFinExt, motif: rFinExt.motif, couleur: rFinExt.couleur,
+        cote: 'g', lambda: '',
+      });
+    }
+
+    // Isolation + paroi, ordonnées selon type_iso
+    const paroiLayer = rParoi && eParoi > 0 ? {
+      nom: labelForMat(d.mat_paroi) || 'Structure',
+      e: eParoi, motif: rParoi.motif, couleur: rParoi.couleur, cote: 'g', lambda: '',
+    } : null;
+    const isoLayer = rIso && eIso > 0 ? {
+      nom: labelForMat(d.mat_iso) || 'Isolant',
+      e: eIso, motif: rIso.motif, couleur: rIso.couleur, cote: 'd', lambda: '',
+    } : null;
+
+    // Position relative paroi/isolant selon type_iso
+    if(isoLayer && paroiLayer){
+      if(/ITE|ext[eé]rieur|sarking|sous-dalle/i.test(typeIso)){
+        // Isolant côté extérieur / dessus
+        layers.push(isoLayer, paroiLayer);
+      } else if(/sandwich|r[eé]partie|insuffl/i.test(typeIso)){
+        // Isolation dans la masse : symboliquement entre deux moitiés de paroi
+        const half = {...paroiLayer, e: paroiLayer.e/2};
+        layers.push({...half}, isoLayer, {...half});
+      } else if(/sous-face|plénum|plenum|faux-plafond/i.test(typeIso) && cat==='ph'){
+        // Plancher haut : structure dessus, isolation dessous
+        layers.push(paroiLayer, isoLayer);
+      } else if(/en sous-face/i.test(typeIso) && cat==='pb'){
+        // Plancher bas isolation sous-face : dalle dessus, isolant dessous
+        layers.push(paroiLayer, isoLayer);
+      } else if(/sous chape|sur plancher combles/i.test(typeIso)){
+        // Isolant côté intérieur (sur la paroi)
+        layers.push(paroiLayer, isoLayer);
+      } else {
+        // Par défaut : ITI → paroi puis isolant côté intérieur
+        layers.push(paroiLayer, isoLayer);
+      }
+    } else if(paroiLayer){
+      layers.push(paroiLayer);
+    } else if(isoLayer){
+      layers.push(isoLayer);
+    }
+
+    // Finition intérieure (si épaisseur > 0)
+    if(eFinInt > 0){
+      layers.push({
+        nom: d.finition_int || 'Finition int.',
+        e: eFinInt, motif: rFinInt.motif, couleur: rFinInt.couleur,
+        cote: 'd', lambda: '',
+      });
+    }
+
+    // Hauteur de dessin : au prorata de l'épaisseur totale, mini 400, maxi 700
+    const totMm = layers.reduce((a,l)=>a+l.e,0);
+    const hauteur = Math.min(700, Math.max(400, totMm > 0 ? totMm * 1.5 : 500));
+
+    return {
+      orient, hauteur,
+      fs: 14,
+      layers: layers.map((l,i)=>({...l, id: 'auto_'+i})),
+      // Alternance côté étiquette pour lisibilité
+    };
+  }
+
+  // Normalise une coupe : si pas de couches ou invalide, retourne null
+  function isValidCoupe(coupe){
+    return coupe && Array.isArray(coupe.layers) && coupe.layers.length > 0;
+  }
+
+  // ═══ RENDU SVG ═══ (adapté du mini-app standalone)
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fmt = (v,d=0) => Number(v).toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d});
+  const num = v => { const n = parseFloat(String(v).replace(',','.')); return isFinite(n) ? n : NaN; };
+
+  function drawSVG(coupe){
+    const horiz = coupe.orient === 'h';
+    const fs = Math.max(6, num(coupe.fs) || 14);
+    const H = Math.max(100, num(coupe.hauteur) || 500);
+    const cw = fs*0.53, lh = fs*1.2, ink = '#1d1d1d';
+    const L = coupe.layers.map((l,i)=>{
+      const e = Math.max(0, num(l.e)||0);
+      return {...l, i, e, w: l.motif==='membrane' ? Math.max(e,3) : Math.max(e,1)};
+    });
+    let t=0; L.forEach(l=>{ l.t = t; t += l.w; }); const T = t;
+    if(T < 1) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><text x="200" y="55" text-anchor="middle" font-family="Arial" font-size="14" fill="#888">Aucune couche à afficher</text></svg>';
+
+    const lines = l => (l.nom||'').split('|').map(s=>s.trim()).concat(l.e ? [`${fmt(l.e, l.e%1?1:0)} mm`] : []);
+    const left = L.filter(l=>l.cote==='g');
+    const rightV = L.filter(l=>l.cote==='d');
+    const right = horiz ? rightV : [...rightV].reverse();
+    const tw = a => Math.max(0, ...a.flatMap(l=>lines(l).map(s=>s.length*cw)));
+    const wl = tw(left), wr = tw(right), pad = fs, gap = fs*2.4, ext = fs*1.6;
+
+    // Patterns SVG (motifs) et dessin des couches
+    let defs = '', g = '';
+    L.forEach(l=>{
+      const id = 'p'+l.i, c = l.couleur;
+      if(l.motif==='hachures') defs += `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${c}"/><line x1="0" y1="0" x2="0" y2="5" stroke="${ink}" stroke-width="0.7"/></pattern>`;
+      if(l.motif==='croisillons') defs += `<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${c}"/><path d="M0 0V6M0 0H6" stroke="${ink}" stroke-width="0.6"/></pattern>`;
+      if(l.motif==='pointille') defs += `<pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="${c}"/><circle cx="1.5" cy="1.5" r="0.45" fill="#555"/><circle cx="5" cy="4.8" r="0.45" fill="#555"/></pattern>`;
+      if(l.motif==='beton') defs += `<pattern id="${id}" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="${c}"/><g fill="none" stroke="#444" stroke-width="0.5"><path d="M3 4l3 1-2 2.4z"/><path d="M15 13l3.5 0.5-1.6 2.8z"/><path d="M8 19l2.2-2 1 2.6z"/></g><g fill="#444"><circle cx="11" cy="5" r="0.5"/><circle cx="20" cy="4" r="0.4"/><circle cx="4" cy="14" r="0.5"/><circle cx="21" cy="20" r="0.5"/><circle cx="13" cy="22" r="0.35"/></g></pattern>`;
+      if(l.motif==='isolant') defs += `<clipPath id="c${l.i}"><rect x="${l.t}" y="0" width="${l.w}" height="${H}"/></clipPath>`;
+    });
+    L.forEach(l=>{
+      const pat = ['hachures','croisillons','pointille','beton'].includes(l.motif);
+      const fill = pat ? `url(#p${l.i})` : l.couleur;
+      g += `<rect x="${l.t}" y="0" width="${l.w}" height="${H}" fill="${fill}"/>`;
+      if(l.motif==='isolant'){
+        const r = l.w*0.17, s = r*1.02, xl = l.t+r, xr = l.t+l.w-r;
+        let d = `M${xl} ${-2*s-r}`;
+        for(let y=-2*s; y<H+2*s; y+=2*s)
+          d += `A${r} ${r} 0 0 0 ${xl} ${y+r}L${xr} ${y+s-r}A${r} ${r} 0 0 1 ${xr} ${y+s+r}L${xl} ${y+2*s-r}`;
+        g += `<path d="${d}" fill="none" stroke="${ink}" stroke-width="0.8" clip-path="url(#c${l.i})"/>`;
+      }
+      if(l.motif!=='membrane') g += `<rect x="${l.t}" y="0" width="${l.w}" height="${H}" fill="none" stroke="${ink}" stroke-width="0.7"/>`;
+    });
+    // Trait de coupure en haut et bas
+    g += `<line x1="${-ext}" y1="0" x2="${T+ext}" y2="0" stroke="${ink}" stroke-width="0.8"/>`;
+    g += `<line x1="${-ext}" y1="${H}" x2="${T+ext}" y2="${H}" stroke="${ink}" stroke-width="0.8"/>`;
+
+    let body = '', W, Ht, x0, y0, bottom;
+    const dot = (x,y) => `<circle cx="${x}" cy="${y}" r="${Math.max(1.2,fs*0.13)}" fill="${ink}"/>`;
+    const text = (tx,y,t,anchor) => {
+      const by = y - (t.length-1)*lh/2 + fs*0.34;
+      return `<text x="${tx}" y="${by}" text-anchor="${anchor}">${t.map((s,j)=>`<tspan x="${tx}" dy="${j?lh:0}">${esc(s)}</tspan>`).join('')}</text>`;
+    };
+
+    if(!horiz){
+      x0 = pad + (wl ? wl+gap : fs*2);
+      y0 = pad + fs*0.8;
+      body += `<g transform="translate(${x0} ${y0})">${g}</g>`;
+      const x1 = x0+T;
+      const label = (arr,side) => {
+        const n = arr.length;
+        arr.forEach((l,k) => {
+          const y = y0 + H*(k+0.5)/n;
+          const cx = x0+l.t+l.w/2;
+          const tx = side==='g' ? x0-gap+fs*0.3 : x1+gap-fs*0.3;
+          const lx = side==='g' ? tx+fs*0.45 : tx-fs*0.45;
+          body += `<line x1="${lx}" y1="${y}" x2="${cx}" y2="${y}" stroke="${ink}" stroke-width="0.7"/>` + dot(cx,y) + text(tx,y,lines(l), side==='g'?'end':'start');
+        });
+      };
+      label(left,'g'); label(right,'d');
+      W = (wr ? x1+gap+wr : x1+fs*2) + pad;
+      bottom = y0+H+pad;
+
+      // Repères "Extérieur" / "Intérieur"
+      const yRep = y0 - fs*0.3;
+      body += `<text x="${x0-fs*0.2}" y="${yRep}" text-anchor="end" font-size="${fs*0.75}" fill="#666" font-style="italic">Ext.</text>`;
+      body += `<text x="${x1+fs*0.2}" y="${yRep}" text-anchor="start" font-size="${fs*0.75}" fill="#666" font-style="italic">Int.</text>`;
+    } else {
+      const span = Math.max(T, Math.max(left.length,right.length)*lh*1.7);
+      x0 = pad + (wl ? wl+gap : fs*2);
+      y0 = pad + Math.max(ext, (span-T)/2 + lh*0.5);
+      body += `<g transform="translate(${x0} ${y0}) matrix(0 1 1 0 0 0)">${g}</g>`;
+      const x1 = x0+H, sTop = y0+T/2-span/2;
+      const label = (arr,side) => {
+        const n = arr.length;
+        arr.forEach((l,k) => {
+          const ly = sTop + span*(k+0.5)/n;
+          const my = y0+l.t+l.w/2;
+          const inset = Math.min(H*0.45, fs*1.8 + k*fs*1.1);
+          const tx = side==='g' ? x0-gap+fs*0.3 : x1+gap-fs*0.3;
+          const lx = side==='g' ? tx+fs*0.45 : tx-fs*0.45;
+          const eo = ext*0.9;
+          const ex = side==='g' ? x0-eo : x1+eo;
+          const dx = side==='g' ? x0+inset : x1-inset;
+          body += `<polyline points="${lx},${ly} ${ex},${ly} ${dx},${my}" fill="none" stroke="${ink}" stroke-width="0.7"/>` + dot(dx,my) + text(tx,ly,lines(l), side==='g'?'end':'start');
+        });
+      };
+      label(left,'g'); label(right,'d');
+      W = (wr ? x1+gap+wr : x1+fs*2) + pad;
+      // Repères "Dessus" (au-dessus, centré horizontalement sur la coupe)
+      // et "Dessous" (sous la coupe) — y0 est le top, y0+T est le bottom.
+      const centerX = x0 + H/2;
+      body += `<text x="${centerX}" y="${y0-fs*0.4}" text-anchor="middle" font-size="${fs*0.75}" fill="#666" font-style="italic">Dessus</text>`;
+      body += `<text x="${centerX}" y="${y0+T+fs*1.0}" text-anchor="middle" font-size="${fs*0.75}" fill="#666" font-style="italic">Dessous</text>`;
+      bottom = Math.max(y0+T+fs*1.6, sTop+span) + pad;
+    }
+    Ht = bottom;
+
+    const wCeil = Math.ceil(W), hCeil = Math.ceil(Ht);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${wCeil} ${hCeil}" width="${wCeil}" height="${hCeil}" font-family="Arial, Helvetica, sans-serif" font-size="${fs}" fill="#111"><rect width="100%" height="100%" fill="#fff"/><defs>${defs}</defs>${body}</svg>`;
+  }
+
+  // Conversion SVG → PNG (Promise<Uint8Array>)
+  // Utilisé lors de l'export Word pour insérer l'image dans le document.
+  function svgToPng(svg, scale){
+    scale = scale || 2;
+    return new Promise((resolve, reject) => {
+      try {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            // Récupère les dimensions depuis l'attribut width du SVG
+            const m = svg.match(/width="(\d+)"[^>]*height="(\d+)"/);
+            const W = m ? +m[1] : img.width || 400;
+            const H = m ? +m[2] : img.height || 300;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(W * scale);
+            canvas.height = Math.round(H * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(async blob => {
+              if(!blob){ reject(new Error('toBlob a échoué')); return; }
+              try {
+                const buf = new Uint8Array(await blob.arrayBuffer());
+                resolve({data: buf, w: canvas.width, h: canvas.height});
+              } catch(e){ reject(e); }
+            }, 'image/png');
+          } catch(e){ reject(e); }
+        };
+        img.onerror = e => reject(new Error('Impossible de charger le SVG'));
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      } catch(e){ reject(e); }
+    });
+  }
+
+  // Résout la coupe à utiliser pour une paroi : la coupe custom si présente et valide, sinon auto-générée
+  function resolveCoupe(d, cat){
+    if(isValidCoupe(d && d.coupe)) return d.coupe;
+    return generateFromData(d||{}, cat);
+  }
+
+  return {
+    MOTIFS, MAT_RENDU,
+    generateFromData, isValidCoupe, resolveCoupe,
+    drawSVG, svgToPng, labelForMat, renduForMat, renduFromFinition,
+  };
+})();
 const CL = [
   {id:'cl1',label:"Coordonnées et contact du gestionnaire / occupant obtenu"},
   {id:'cl2',label:"Plans du bâtiment (coupes, façades) disponibles ou demandés"},
@@ -24419,7 +24906,9 @@ function setParoi(cat,i,k,v){
 function setParoiNum(cat,i,k,v){
   const arr=cat==='mur'?S.murs:cat==='ph'?S.planchers_h:S.planchers_b;
   arr[i][k]=v; save();
-  // update U display without full re-render
+  // Re-render complet pour r_manual (afin de mettre à jour la comparaison CEE
+  // affichée dans la card). Pour les autres champs numériques, mise à jour légère.
+  if(k === 'r_manual'){ render(); return; }
   const uEl=document.getElementById('u_'+cat+'_'+i);
   if(uEl){const d=arr[i];const rv=calcR(d.e_paroi,d.mat_paroi,d.e_iso,d.mat_iso);uEl.textContent=rv?rv.toFixed(2)+' m²·K/W':'—';}
 }
@@ -24908,6 +25397,1381 @@ function exportCSV(){
   toast('CSV exporté');
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// MINI-ZIPPER (STORED, sans compression) — pour générer des .xlsx sans dépendance
+// Un fichier .xlsx est un .zip contenant plusieurs XML. On n'a pas besoin de
+// compresser : méthode "stored" (0x00) qui est acceptée par Excel et LibreOffice.
+// ═══════════════════════════════════════════════════════════════════════════
+const MINI_ZIP = (function(){
+  // Table CRC32 pré-calculée
+  const CRC_TABLE = (function(){
+    const t = new Uint32Array(256);
+    for(let n=0; n<256; n++){
+      let c = n;
+      for(let k=0; k<8; k++){ c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); }
+      t[n] = c;
+    }
+    return t;
+  })();
+  function crc32(bytes){
+    let c = 0xFFFFFFFF;
+    for(let i=0; i<bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function utf8Bytes(s){ return new TextEncoder().encode(s); }
+  // Convertit une date JS en (dosTime, dosDate)
+  function dosDateTime(d){
+    const t = ((d.getHours() & 0x1F) << 11) | ((d.getMinutes() & 0x3F) << 5) | ((d.getSeconds() >>> 1) & 0x1F);
+    const date = (((d.getFullYear() - 1980) & 0x7F) << 9) | (((d.getMonth()+1) & 0x0F) << 5) | (d.getDate() & 0x1F);
+    return {t, date};
+  }
+  // Construit un .zip à partir de {name: string | Uint8Array | ...}
+  // files: Array of {name, data} (data est string UTF-8 ou Uint8Array)
+  function zip(files){
+    const now = new Date();
+    const {t: dosTime, date: dosDate} = dosDateTime(now);
+    const localHeaders = [];
+    const centralDir = [];
+    let offset = 0;
+    for(const f of files){
+      const nameBytes = utf8Bytes(f.name);
+      const data = typeof f.data === 'string' ? utf8Bytes(f.data) : (f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data));
+      const crc = crc32(data);
+      const size = data.length;
+      // Local File Header (30 bytes + filename)
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true);  // signature
+      dv.setUint16(4, 20, true);          // version needed
+      dv.setUint16(6, 0, true);           // flags (0 pour UTF-8 implicite par bit 11 si besoin, mais Excel OK sans)
+      dv.setUint16(8, 0, true);           // compression method = 0 (STORED)
+      dv.setUint16(10, dosTime, true);
+      dv.setUint16(12, dosDate, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, size, true);       // compressed size = size (stored)
+      dv.setUint32(22, size, true);       // uncompressed size
+      dv.setUint16(26, nameBytes.length, true);
+      dv.setUint16(28, 0, true);          // extra field length
+      lh.set(nameBytes, 30);
+      localHeaders.push(lh, data);
+      // Central Directory entry (46 bytes + filename)
+      const cd = new Uint8Array(46 + nameBytes.length);
+      const cdv = new DataView(cd.buffer);
+      cdv.setUint32(0, 0x02014b50, true);  // central signature
+      cdv.setUint16(4, 20, true);          // version made by
+      cdv.setUint16(6, 20, true);          // version needed
+      cdv.setUint16(8, 0, true);           // flags
+      cdv.setUint16(10, 0, true);          // method
+      cdv.setUint16(12, dosTime, true);
+      cdv.setUint16(14, dosDate, true);
+      cdv.setUint32(16, crc, true);
+      cdv.setUint32(20, size, true);       // compressed size
+      cdv.setUint32(24, size, true);       // uncompressed size
+      cdv.setUint16(28, nameBytes.length, true);
+      cdv.setUint16(30, 0, true);          // extra
+      cdv.setUint16(32, 0, true);          // comment
+      cdv.setUint16(34, 0, true);          // disk start
+      cdv.setUint16(36, 0, true);          // internal attr
+      cdv.setUint32(38, 0, true);          // external attr
+      cdv.setUint32(42, offset, true);     // local header offset
+      cd.set(nameBytes, 46);
+      centralDir.push(cd);
+      offset += lh.length + data.length;
+    }
+    // End of Central Directory Record (22 bytes)
+    const cdSize = centralDir.reduce((a,b)=>a+b.length, 0);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true);
+    edv.setUint16(4, 0, true);              // disk number
+    edv.setUint16(6, 0, true);              // disk with CD
+    edv.setUint16(8, files.length, true);
+    edv.setUint16(10, files.length, true);
+    edv.setUint32(12, cdSize, true);
+    edv.setUint32(16, offset, true);        // CD offset
+    edv.setUint16(20, 0, true);             // comment length
+    // Assemblage final
+    const parts = [...localHeaders, ...centralDir, eocd];
+    const total = parts.reduce((a,b)=>a+b.length, 0);
+    const out = new Uint8Array(total);
+    let p = 0;
+    for(const chunk of parts){ out.set(chunk, p); p += chunk.length; }
+    return out;
+  }
+  return {zip, crc32};
+})();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EXPORT EXCEL (.xlsx) — fidèle au rapport Word, feuille unique, avec images
+// (coupes parois + photos). Mêmes tableaux, mêmes mises en page.
+// ═══════════════════════════════════════════════════════════════════════════
+async function exportExcel(){
+  try {
+    toast('Génération du rapport Excel…', 8000);
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CONSTANTES DE MISE EN PAGE
+    // La feuille utilise 14 colonnes (A..N) de largeur fixe pour reproduire
+    // les tables Word (bandeaux saumon, col principale + 2 cols Vétusté/Perf).
+    // Grille : A à L = 12 colonnes "principales" ; M, N = petit extra.
+    // ─────────────────────────────────────────────────────────────────────
+    const NC = 12;                                   // nb colonnes principales (sans la marge A)
+    const COL_W = 11;                                // largeur de chaque colonne principale
+    const COL_A_W = 3;                               // largeur de la colonne A (marge gauche vide)
+    const COL_OFFSET = 1;                            // décalage pour laisser la colonne A vide
+    const DEFAULT_ROW_H = 18;                        // hauteur ligne par défaut (points)
+
+    // ─────────────────────────────────────────────────────────────────────
+    // ÉTAT DU BUILDER
+    // ─────────────────────────────────────────────────────────────────────
+    const rows = [];                                 // [{cells: [{v, s, merge?}, ...], h?}]
+    const merges = [];                               // ['A1:L1', ...]
+    const images = [];                               // {idxPng, fromRow, fromCol, toRow, toCol, w, h}
+    const pngFiles = [];                             // {name, data}
+    const strMap = new Map();
+    const strList = [];
+    const strIdx = v => {
+      const k = String(v);
+      let i = strMap.get(k);
+      if(i === undefined){ i = strList.length; strMap.set(k, i); strList.push(k); }
+      return i;
+    };
+    const escXml = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+    const colLetter = i => { // 1-based → A, B, ..., AA
+      let s = ''; while(i>0){ i--; s = String.fromCharCode(65 + (i%26)) + s; i = Math.floor(i/26); } return s;
+    };
+
+    // ─────────────────────────────────────────────────────────────────────
+    // STYLES
+    // On déclare un nombre fixe de styles numérotés 0..N :
+    //   0 = default (texte simple, pas de bordure)
+    //   1 = titre cover (très gros, bold, navy, centré)
+    //   2 = sous-titre cover (gris, centré)
+    //   3 = label meta (droit, gris)
+    //   4 = valeur meta (gras, noir)
+    //   5 = titre de section (h1 : gros, gras, fond gris pâle, bordure top/bottom)
+    //   6 = en-tête saumon (bold, centre, fond FEE4D7, bordures noires)
+    //   7 = nom bleu (bold, centre, fond DBE2F4, bordures)
+    //   8 = cellule bordure simple (vide/texte, bordures tous côtés)
+    //   9 = cellule label vide pour zone coupe/image
+    //  10 = "Localisation :" + valeur (bordures, fond F5F7FB)
+    //  11 = R label (droit, gras, bordures)
+    //  12 = R valeur (gauche, bordures, highlight jaune)
+    //  13 = R CEE valeur (gauche, bordures)
+    //  14 = Phrase comparaison CEE (centre, gras, bordures, highlight jaune)
+    //  15 = Remarques : titre
+    //  16 = Remarques : texte
+    //  17 = Bâtiment titre page de garde
+    //  18 = Checkmark Vétusté/Perf (centré, fond pastel selon valeur) — on en fait un pour chaque couleur
+    // ─────────────────────────────────────────────────────────────────────
+    // Sous-styles par couleur vétusté : 18=vide, 19=green, 20=orange, 21=red, 22=blue
+    // Styles dérivés : voir génération styles.xml en bas
+
+    const S0 = 0, S_COVER_TITLE = 1, S_COVER_SUB = 2, S_META_LBL = 3, S_META_VAL = 4;
+    const S_H1 = 5, S_HEAD_SAUMON = 6, S_NAME_BLUE = 7, S_BORDER = 8, S_COUPE_CELL = 9;
+    const S_LOC = 10, S_R_LBL = 11, S_R_VAL_HL = 12, S_R_CEE_VAL = 13, S_PHRASE_HL = 14;
+    const S_OBS_TITLE = 15, S_OBS_TEXT = 16, S_BAT_TITLE = 17;
+    const S_CK_NONE = 18, S_CK_GREEN = 19, S_CK_ORANGE = 20, S_CK_RED = 21, S_CK_BLUE = 22;
+    const S_ROW_LBL = 23, S_ROW_VAL = 24;         // tableau labels / valeurs générique
+    const S_BAT_META_LBL = 25, S_BAT_META_VAL = 26;
+    const S_SECTION_SHARED = 27;                  // bandeau "Systèmes communs au site"
+    const S_SMALL_GRAY = 28;                      // texte gris italique petit
+    const S_QA_Q = 29, S_QA_A = 30;               // questions/réponses
+
+    // ─────────────────────────────────────────────────────────────────────
+    // BUILDER : helpers d'ajout
+    // ─────────────────────────────────────────────────────────────────────
+    // Toutes les positions (c1, c2) passées aux helpers sont dans le référentiel LOGIQUE
+    // (1 = 1re colonne de contenu). On applique COL_OFFSET pour les traduire en colonnes
+    // réelles du xlsx, en laissant la colonne A vide comme marge gauche.
+    function addRow(cells, h){
+      // Décaler cells de COL_OFFSET pour que la col A reste vide
+      const shifted = new Array((cells||[]).length + COL_OFFSET);
+      for(let i=0; i<(cells||[]).length; i++) shifted[i + COL_OFFSET] = cells[i];
+      rows.push({cells: shifted, h: h||null});
+      return rows.length; // 1-based row number
+    }
+    function addBlank(n){
+      for(let i=0;i<(n||1);i++) rows.push({cells: [], h: null});
+    }
+    function mergeRange(r1, c1, r2, c2){
+      merges.push(colLetter(c1 + COL_OFFSET)+r1+':'+colLetter(c2 + COL_OFFSET)+r2);
+    }
+    // Dimensions conversion
+    const COL_PX = Math.round(COL_W * 7);        // approx : 11 chars → ~77 px
+    const ptToPx = pt => Math.round(pt * 96/72); // points → pixels (96 DPI)
+
+    // Somme précise des hauteurs (en pixels) des lignes de r1 à r2 inclus (1-based).
+    // Utilise les hauteurs réelles stockées dans rows[], sinon DEFAULT_ROW_H.
+    function sumRowsHeightPx(r1, r2){
+      let h = 0;
+      for(let r = r1; r <= r2; r++){
+        const rh = (rows[r-1] && rows[r-1].h) ? rows[r-1].h : DEFAULT_ROW_H;
+        h += ptToPx(rh);
+      }
+      return h;
+    }
+    function sumColsWidthPx(c1, c2){
+      // c1, c2 inclus (1-based), toutes les colonnes ont la même largeur COL_PX
+      return (c2 - c1 + 1) * COL_PX;
+    }
+
+    // Pose une image dans une plage de cellules (from/to inclus, 1-based),
+    // CENTRÉE et à TAILLE PROPORTIONNELLE (ratio d'origine conservé).
+    //
+    // Technique : au lieu d'ancrer dans la cellule top-left avec un gros offset
+    // (qui est faussé par le facteur de rendu interne d'Excel), on ancre dans la
+    // cellule du MILIEU de la zone fusionnée avec un offset négatif = moitié de
+    // la taille de l'image. Ainsi le centre de l'image coïncide avec le centre
+    // de la cellule milieu, qui est lui-même au centre visuel de la zone
+    // (Excel étire les lignes uniformément dans une fusion).
+    function addImageAt(idxPng, r1, c1, r2, c2, pngW, pngH){
+      const zoneW = sumColsWidthPx(c1, c2);
+      const zoneH = sumRowsHeightPx(r1, r2);
+      const margin = 0.85;
+      const scale = Math.min(zoneW/pngW, zoneH/pngH) * margin;
+      const finalW = Math.max(16, Math.round(pngW * scale));
+      const finalH = Math.max(16, Math.round(pngH * scale));
+      anchorAtCenter(idxPng, r1, c1, r2, c2, finalW, finalH);
+    }
+
+    // Pose une image CARRÉE (icône ronde) centrée dans une plage de cellules fusionnée.
+    function addImageCenteredIn(idxPng, r1, c1, r2, c2, sizePx){
+      anchorAtCenter(idxPng, r1, c1, r2, c2, sizePx, sizePx);
+    }
+
+    // Helper interne : ancre une image de taille (w,h) px au centre géométrique
+    // de la plage de cellules (r1,c1)..(r2,c2) — c1/c2 en coordonnées logiques,
+    // on applique COL_OFFSET pour cibler les colonnes réelles du xlsx.
+    function anchorAtCenter(idxPng, r1, c1, r2, c2, finalW, finalH){
+      const rowMid = r1 + Math.floor((r2 - r1) / 2);
+      const colMid = c1 + Math.floor((c2 - c1) / 2);
+      const midRowH = (rows[rowMid-1] && rows[rowMid-1].h) ? rows[rowMid-1].h : DEFAULT_ROW_H;
+      const midRowPx = ptToPx(midRowH);
+      const offX = Math.round(COL_PX/2 - finalW/2);
+      const offY = Math.round(midRowPx/2 - finalH/2);
+      // fromCol en 0-based dans l'xlsx : (colMid logique) + COL_OFFSET - 1
+      images.push({mode:'one', idxPng, fromRow: rowMid-1, fromCol: colMid - 1 + COL_OFFSET, offX, offY, sizeW: finalW, sizeH: finalH});
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CONVERSION data URL → Uint8Array (pour images)
+    // ─────────────────────────────────────────────────────────────────────
+    function dataURLToBytes(dataUrl){
+      try {
+        const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+        if(!m) return null;
+        const b = atob(m[2]);
+        const arr = new Uint8Array(b.length);
+        for(let i=0;i<b.length;i++) arr[i] = b.charCodeAt(i);
+        return {data: arr, mime: m[1]};
+      } catch(e){ return null; }
+    }
+    // Estime les dimensions pixels d'un PNG à partir de ses premiers octets
+    function pngDims(bytes){
+      try {
+        if(bytes.length < 24) return null;
+        // PNG : signature 8 bytes + chunk IHDR (length 4 + type 4 + data 13)
+        // IHDR data = width(4) + height(4) + ...
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const w = dv.getUint32(16, false);
+        const h = dv.getUint32(20, false);
+        if(w>0 && h>0 && w<50000 && h<50000) return {w, h};
+      } catch(e){}
+      return null;
+    }
+    // Lit les dimensions d'un JPEG en parcourant les marqueurs jusqu'au SOF
+    // (Start Of Frame). Nécessaire pour préserver le ratio d'origine à l'ancrage.
+    function jpegDims(bytes){
+      try {
+        if(bytes.length < 4) return null;
+        if(bytes[0] !== 0xFF || bytes[1] !== 0xD8) return null;
+        let i = 2;
+        while(i < bytes.length - 8){
+          if(bytes[i] !== 0xFF){ i++; continue; }
+          // Skip les 0xFF de padding
+          while(i < bytes.length && bytes[i] === 0xFF) i++;
+          if(i >= bytes.length) break;
+          const marker = bytes[i]; i++;
+          // RSTn, SOI, EOI : pas de payload
+          if(marker === 0xD8 || marker === 0xD9 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+          // Marqueurs SOF (Start Of Frame) — tout 0xC0..0xCF sauf 0xC4 (DHT), 0xC8 (JPG), 0xCC (DAC)
+          if(marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC){
+            // SOF structure : length(2) + precision(1) + height(2) + width(2)
+            if(i + 7 > bytes.length) return null;
+            const h = (bytes[i+3] << 8) | bytes[i+4];
+            const w = (bytes[i+5] << 8) | bytes[i+6];
+            if(w>0 && h>0 && w<50000 && h<50000) return {w, h};
+            return null;
+          }
+          // Autre marqueur avec payload : skip length bytes
+          if(i + 1 >= bytes.length) break;
+          const len = (bytes[i] << 8) | bytes[i+1];
+          if(len < 2) return null;
+          i += len;
+        }
+      } catch(e){}
+      return null;
+    }
+
+    // Enregistre une image PNG (bytes), retourne son index 1-based
+    function registerPng(bytes){
+      const name = 'image'+(pngFiles.length+1)+'.png';
+      pngFiles.push({name, data: bytes});
+      return pngFiles.length;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CHARGEMENT PRÉALABLE DES PHOTOS ET DES COUPES
+    // Les photos sont dans S.photos[key] = [{data: dataURL}, ...]
+    // On les convertit une fois en Uint8Array et on les indexe par (key, i)
+    // ─────────────────────────────────────────────────────────────────────
+    const photoIdxMap = new Map(); // "key|i" → png idx
+    const photoDimMap = new Map(); // "key|i" → {w,h}
+    function getPhoto(key, i){
+      const k = key+'|'+i;
+      if(photoIdxMap.has(k)) return {idx: photoIdxMap.get(k), dim: photoDimMap.get(k)};
+      const arr = S.photos && S.photos[key];
+      if(!arr || !arr[i] || !arr[i].data) return null;
+      const r = dataURLToBytes(arr[i].data);
+      if(!r) return null;
+      // Si ce n'est pas du PNG, on ignore pour simplicité (la plupart des photos sont JPEG)
+      // → on l'enregistre quand même en "image.png" mais Excel peut avoir des soucis.
+      // Mieux : détecter JPEG et enregistrer avec extension .jpg
+      const isJpeg = r.mime && r.mime.indexOf('jpeg')>-1;
+      const name = (isJpeg?'image':'image')+(pngFiles.length+1)+(isJpeg?'.jpg':'.png');
+      pngFiles.push({name, data: r.data, jpeg: !!isJpeg});
+      const idx = pngFiles.length;
+      let dim = null;
+      if(isJpeg) dim = jpegDims(r.data);
+      else dim = pngDims(r.data);
+      if(!dim){
+        // Fallback (rare) : ratio 4/3 par défaut si lecture dimensions impossible
+        dim = {w: 800, h: 600};
+      }
+      photoIdxMap.set(k, idx);
+      photoDimMap.set(k, dim);
+      return {idx, dim};
+    }
+
+    // Génère la coupe PNG pour une paroi donnée et renvoie {idx, dim}
+    async function makeCoupeImage(d, catKey){
+      try {
+        const resolved = COUPE.resolveCoupe(d, catKey);
+        // Si la coupe n'a aucune couche (matériaux pas renseignés), inutile de générer
+        // un PNG avec juste "Aucune couche à afficher" — on retourne null pour laisser
+        // la place à la photo dans la zone principale.
+        if(!resolved || !resolved.layers || resolved.layers.length === 0) return null;
+        const svg = COUPE.drawSVG(resolved);
+        const png = await COUPE.svgToPng(svg, 2);
+        if(!png || !png.data) return null;
+        const name = 'image'+(pngFiles.length+1)+'.png';
+        pngFiles.push({name, data: png.data, jpeg: false});
+        const idx = pngFiles.length;
+        return {idx, dim: {w: png.w, h: png.h}};
+      } catch(e){
+        console.warn('Coupe PNG échec:', e);
+        return null;
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CONSTRUCTION DU CONTENU (même structure que le rapport Word)
+    // ─────────────────────────────────────────────────────────────────────
+
+    // ═══ COVER ═══
+    addBlank(2);
+    let r = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:'RAPPORT DE VISITE', s:S_COVER_TITLE}:{s:S_COVER_TITLE}), 40);
+    mergeRange(r, 1, r, NC);
+    r = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:'Audit Énergétique — Relevé terrain', s:S_COVER_SUB}:{s:S_COVER_SUB}), 24);
+    mergeRange(r, 1, r, NC);
+    addBlank(1);
+    r = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:S.site.nom||'Site non renseigné', s:S_COVER_TITLE}:{s:S_COVER_TITLE}), 32);
+    mergeRange(r, 1, r, NC);
+    if(S.site.num_affaire){
+      r = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:'Affaire n° '+S.site.num_affaire, s:S_COVER_SUB}:{s:S_COVER_SUB}), 20);
+      mergeRange(r, 1, r, NC);
+    }
+    const adresseL = [S.site.adresse,S.site.cp,S.site.commune].filter(Boolean).join(' ');
+    if(adresseL){
+      r = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:adresseL, s:S_COVER_SUB}:{s:S_COVER_SUB}), 20);
+      mergeRange(r, 1, r, NC);
+    }
+    addBlank(1);
+
+    // Table meta (2 colonnes centrées, prend 4 cols sur grille)
+    const bats = S.batiments || [];
+    const _batCount = bats.length;
+    const _totalSurf = bats.reduce((a,b)=>a+(parseFloat((b.meta&&b.meta.surface)||0)||0),0);
+    const _totalOcc  = bats.reduce((a,b)=>a+(parseInt((b.meta&&b.meta.nb_occupants)||0,10)||0),0);
+    const metaRows = _batCount>1
+      ? [
+          ['Bâtiments', _batCount+' bâtiments'],
+          ['Date de visite',S.site.date||'—'],
+          ['Auditeur',S.site.auditeur||'—'],
+          ['Surface totale', _totalSurf>0 ? _totalSurf+' m²' : (S.site.surface_site?S.site.surface_site+' m²':'—')],
+          ['Occupants (cumul)', _totalOcc>0 ? _totalOcc : '—'],
+        ]
+      : [['Type',S.site.type||'—'],['Date de visite',S.site.date||'—'],['Auditeur',S.site.auditeur||'—'],['Surface',S.site.surface?S.site.surface+' m²':'—'],['Année construction',S.site.annee||'—'],['Occupants',S.site.nb_occupants||'—']];
+    // Meta sur col 4..9 (centrée), 3 cols label + 3 cols valeur
+    metaRows.forEach(([l,v])=>{
+      const cells = new Array(NC);
+      cells[3] = {v:l, s:S_META_LBL};
+      cells[6] = {v:String(v), s:S_META_VAL};
+      const rr = addRow(cells, 20);
+      mergeRange(rr, 4, rr, 6);
+      mergeRange(rr, 7, rr, 9);
+    });
+    addBlank(2);
+    r = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:'Généré le '+new Date().toLocaleString('fr-FR'), s:S_COVER_SUB}:{s:S_COVER_SUB}), 16);
+    mergeRange(r, 1, r, NC);
+    addBlank(2);
+
+    // ═══ SYSTÈMES COMMUNS AU SITE ═══
+    const sharedCh  = (typeof collectSharedItems==='function') ? collectSharedItems('ch') : [];
+    const sharedVe  = (typeof collectSharedItems==='function') ? collectSharedItems('ve') : [];
+    const sharedEcs = (typeof collectSharedItems==='function') ? collectSharedItems('ecs') : [];
+    const sharedUsg = (typeof collectSharedItems==='function') ? collectSharedItems('usage') : [];
+    const hasShared = sharedCh.length + sharedVe.length + sharedEcs.length + sharedUsg.length > 0;
+
+    // ─────────────────────────────────────────────────────────────────────
+    // HELPERS DE RENDU DE SECTIONS "CARTE" (même format qu'en Word)
+    // ─────────────────────────────────────────────────────────────────────
+
+    function addH1(txt){
+      addBlank(1);
+      const rr = addRow(new Array(NC).fill(null).map((_,i)=>i===0?{v:txt, s:S_H1}:{s:S_H1}), 28);
+      mergeRange(rr, 1, rr, NC);
+      addBlank(1);
+    }
+
+    // Ajoute une carte paroi (reprend le layout du Word : table principale + loc + bandeau R + obs)
+    // Les colonnes d'une card paroi : titre | vétusté | perf
+    // En Excel, on utilise cols 1..10 pour titre, 11 pour vétusté, 12 pour perf.
+    async function addParoi(d, catKey, photoKey, batIdx, origIdx){
+      // R isolant = valeur saisie manuellement (priorité au champ r_manual)
+      const rv = getParoiR(d);
+      const elemName = d.nom || d.sous_type || 'Paroi';
+      // Row 1 : "Caractéristiques de l'enveloppe" (saumon, cols 1..10) | Vétusté (11) | Perf (12)
+      let rr = addRow([
+        {v:"Caractéristiques de l'enveloppe", s:S_HEAD_SAUMON},
+        ...new Array(9).fill({s:S_HEAD_SAUMON}),
+        {v:'Vétusté', s:S_HEAD_SAUMON},
+        {v:'Perf.', s:S_HEAD_SAUMON},
+      ], 22);
+      mergeRange(rr, 1, rr, 10);
+      // Row 2 : nom (bleu, cols 1..10) | cellules vétusté/perf BLANCHES (icône PNG ancrée ensuite)
+      const rowNom = addRow([
+        {v: elemName, s:S_NAME_BLUE},
+        ...new Array(9).fill({s:S_NAME_BLUE}),
+        {s: S_CK_NONE},
+        {s: S_CK_NONE},
+      ], 22);
+      mergeRange(rowNom, 1, rowNom, 10);
+      // Row 3..rowCoupeEnd : zone coupe. Hauteur augmentée à 28 pt par ligne pour que la zone
+      // rendue par Excel corresponde à notre estimation (sinon décalage visuel de l'image).
+      const rowCoupeStart = rowNom + 1;
+      const coupeHeight = 10;
+      for(let i=0;i<coupeHeight;i++){
+        const cells = new Array(NC);
+        // Cols 0..9 : zone coupe (fusionnée horizontalement)
+        for(let c=0;c<10;c++) cells[c] = {s:S_COUPE_CELL};
+        // Cols 10..11 : zone Vétusté/Perf (fusionnée verticalement avec rowNom).
+        // Il faut appliquer le style sur CHAQUE cellule couverte par le merge
+        // vertical pour que les bordures du périmètre soient tracées sur toute
+        // la hauteur (sinon elles n'apparaissent qu'au niveau de rowNom).
+        cells[10] = {s: S_CK_NONE};
+        cells[11] = {s: S_CK_NONE};
+        addRow(cells, 28);
+      }
+      const rowCoupeEnd = rowCoupeStart + coupeHeight - 1;
+      mergeRange(rowNom, 11, rowCoupeEnd, 11);
+      mergeRange(rowNom, 12, rowCoupeEnd, 12);
+      // Ancrage des icônes PNG rondes au centre des cellules Vétusté/Perf fusionnées
+      anchorCkIcon(d.vetu, rowNom, rowCoupeEnd, 11);
+      anchorCkIcon(d.perf, rowNom, rowCoupeEnd, 12);
+
+      // ─── Contenu de la zone principale (cols 1-10) ───
+      // 4 cas selon disponibilité d'une coupe (matériaux saisis) et de photos :
+      //   1. coupe + photo(s)   → côte à côte (coupe cols 1-5, photo cols 6-10)
+      //   2. coupe seule         → coupe pleine largeur
+      //   3. photo seule         → photo pleine largeur
+      //   4. rien                → cellule vide fusionnée
+      const coupe = await makeCoupeImage(d, catKey);
+      const parPhotos = (S.photos && S.photos[photoKey]) || [];
+      const hasCoupe = !!(coupe && coupe.idx);
+      const hasPhotos = parPhotos.length > 0;
+      let firstPhotoUsedInMain = false;
+
+      // Helper : range N photos CÔTE À CÔTE horizontalement dans la plage
+      // [r1,c1]..[r2,c2], à largeur égale, sur toute la hauteur disponible.
+      function stackPhotosIn(r1, c1, r2, c2){
+        const nPh = parPhotos.length;
+        const totalCols = c2 - c1 + 1;
+        const sliceW = Math.max(1, Math.floor(totalCols / nPh));
+        for(let i=0; i<nPh; i++){
+          const ph = getPhoto(photoKey, i);
+          if(!ph) continue;
+          const subC1 = c1 + i * sliceW;
+          const subC2 = (i === nPh - 1) ? c2 : subC1 + sliceW - 1;
+          addImageAt(ph.idx, r1, subC1, r2, subC2, ph.dim.w, ph.dim.h);
+        }
+      }
+
+      if(hasCoupe && hasPhotos){
+        // Côte à côte : coupe à gauche (cols 1-5), TOUTES photos à droite empilées (cols 6-10)
+        mergeRange(rowCoupeStart, 1, rowCoupeEnd, 5);
+        mergeRange(rowCoupeStart, 6, rowCoupeEnd, 10);
+        addImageAt(coupe.idx, rowCoupeStart, 1, rowCoupeEnd, 5, coupe.dim.w, coupe.dim.h);
+        stackPhotosIn(rowCoupeStart, 6, rowCoupeEnd, 10);
+        firstPhotoUsedInMain = true; // toutes les photos en fait
+      } else if(hasCoupe){
+        mergeRange(rowCoupeStart, 1, rowCoupeEnd, 10);
+        addImageAt(coupe.idx, rowCoupeStart, 1, rowCoupeEnd, 10, coupe.dim.w, coupe.dim.h);
+      } else if(hasPhotos){
+        // Pas de coupe : TOUTES les photos empilées pleine largeur
+        mergeRange(rowCoupeStart, 1, rowCoupeEnd, 10);
+        stackPhotosIn(rowCoupeStart, 1, rowCoupeEnd, 10);
+        firstPhotoUsedInMain = true;
+      } else {
+        mergeRange(rowCoupeStart, 1, rowCoupeEnd, 10);
+      }
+
+      // Localisation : ligne pleine largeur (12 cols), fond pastel
+      const rowLoc = addRow([
+        {v: 'Localisation : '+(d.localisation||'—'), s:S_LOC},
+        ...new Array(NC-1).fill({s:S_LOC}),
+      ], 20);
+      mergeRange(rowLoc, 1, rowLoc, NC);
+
+      // Bandeau R / R CEE sur 2 lignes :
+      // L1 : "R isolant :" (cols 1-3) | R isolant valeur (cols 4-7) | Phrase CEE (cols 8-12, rowspan 2)
+      // L2 : "R CEE :" (cols 1-3) | R CEE valeur (cols 4-7)
+      const _typeBat = (S.site && S.site.type) || '';
+      const ceeR = typeof getCeeR === 'function' ? getCeeR(catKey, d.sous_type, _typeBat) : null;
+      const rvStr = rv!==null ? rv.toFixed(2)+' m².K/W' : '—';
+      const ceeStr = ceeR ? ceeR+' m².K/W' : '—';
+      // Comparaison R isolant / R CEE
+      const _cmp = (typeof compareCeeR === 'function') ? compareCeeR(rv, ceeR) : {ok:null, text:'—', color:'gray'};
+      const phraseStyle = _cmp.ok === true  ? S_CK_GREEN
+                        : _cmp.ok === false ? S_CK_RED
+                        : S_PHRASE_HL;
+      // Ligne 1 : [R isolant :] [valeur] [Comparaison CEE (rowspan 2)]
+      // IMPORTANT : chaque cellule couverte par un merge doit porter le MÊME style
+      // que la cellule top-left, sinon Excel/LibreOffice ne trace pas les bordures
+      // sur tout le périmètre de la zone fusionnée (bordures internes manquantes
+      // ou visibles uniquement en bas).
+      const valStyleR1 = (rv!==null ? S_R_CEE_VAL : S_R_VAL_HL);
+      const r1cells = new Array(NC);
+      // cols 1-3 : label R isolant
+      r1cells[0] = {v:'R isolant :', s:S_R_LBL};
+      r1cells[1] = {s:S_R_LBL};
+      r1cells[2] = {s:S_R_LBL};
+      // cols 4-7 : valeur
+      r1cells[3] = {v: rvStr, s: valStyleR1};
+      r1cells[4] = {s: valStyleR1};
+      r1cells[5] = {s: valStyleR1};
+      r1cells[6] = {s: valStyleR1};
+      // cols 8-12 : phrase comparaison CEE (merge 2D sur rowR1-rowR2)
+      r1cells[7] = {v: _cmp.text, s: phraseStyle};
+      for(let k=8;k<NC;k++) r1cells[k] = {s: phraseStyle};
+      const rowR1 = addRow(r1cells, 20);
+      mergeRange(rowR1, 1, rowR1, 3);
+      mergeRange(rowR1, 4, rowR1, 7);
+
+      // Ligne 2 : [R CEE :] [valeur] + cellules fantômes du merge vertical phrase CEE
+      const r2cells = new Array(NC);
+      r2cells[0] = {v:'R CEE :', s:S_R_LBL};
+      r2cells[1] = {s:S_R_LBL};
+      r2cells[2] = {s:S_R_LBL};
+      r2cells[3] = {v: ceeStr, s:S_R_CEE_VAL};
+      r2cells[4] = {s:S_R_CEE_VAL};
+      r2cells[5] = {s:S_R_CEE_VAL};
+      r2cells[6] = {s:S_R_CEE_VAL};
+      // cells 8..12 : cellules fantômes du merge vertical phrase CEE
+      // (même style que la cellule top-left pour que le pourtour soit tracé)
+      for(let k=7;k<NC;k++) r2cells[k] = {s: phraseStyle};
+      const rowR2 = addRow(r2cells, 20);
+      mergeRange(rowR2, 1, rowR2, 3);
+      mergeRange(rowR2, 4, rowR2, 7);
+      // Merge vertical unique pour la phrase CEE (toutes les cellules sous-jacentes
+      // ont déjà le style S_PHRASE_HL pour que le pourtour reste tracé).
+      mergeRange(rowR1, 8, rowR2, NC);
+
+      // Observations
+      if(d.obs){
+        const rowObsT = addRow([
+          {v:'Remarques :', s:S_OBS_TITLE}, ...new Array(NC-1).fill({s:S_OBS_TITLE}),
+        ], 18);
+        mergeRange(rowObsT, 1, rowObsT, NC);
+        const lines = String(d.obs).split('\n');
+        lines.forEach(ln => {
+          const rowO = addRow([
+            {v: ln, s:S_OBS_TEXT}, ...new Array(NC-1).fill({s:S_OBS_TEXT}),
+          ], 16);
+          mergeRange(rowO, 1, rowO, NC);
+        });
+      }
+
+      // Toutes les photos sont intégrées dans la zone principale ci-dessus,
+      // pas de rendu séparé à ajouter en dessous.
+
+      addBlank(1);
+    }
+
+    // Ajoute les photos liées à une clé (si présentes), une par ligne.
+    // startFromIdx : index de la 1re photo à inclure (utile pour skipper celles déjà
+    // intégrées dans la zone principale d'une carte paroi/générique).
+    async function addPhotos(photoKey, startFromIdx){
+      const arr = S.photos && S.photos[photoKey];
+      if(!arr || !arr.length) return;
+      const start = startFromIdx || 0;
+      for(let i=start; i<arr.length; i++){
+        const ph = getPhoto(photoKey, i);
+        if(!ph) continue;
+        // Ancrer une photo sur ~10 lignes de 28 pt (zone ≈ 280 pt = 373 px)
+        const photoRows = 10;
+        const rowStart = rows.length + 1;
+        for(let k=0; k<photoRows; k++){
+          const cells = new Array(NC).fill({s:S_COUPE_CELL});
+          addRow(cells, 28);
+        }
+        const rowEnd = rowStart + photoRows - 1;
+        mergeRange(rowStart, 1, rowEnd, NC);
+        addImageAt(ph.idx, rowStart, 1, rowEnd, NC, ph.dim.w, ph.dim.h);
+        addBlank(1);
+      }
+    }
+
+    // Carte générique (menuiseries, chauffage, ventilation, ecs, etc.)
+    // rows est un tableau [{label, value}]
+    async function addGenericCard(catLabel, elemName, photoKey, perf, vetu, infoRows, obs){
+      // Row saumon : titre (cols 1..10) | Vétusté | Perf.
+      let rr = addRow([
+        {v: catLabel, s:S_HEAD_SAUMON}, ...new Array(9).fill({s:S_HEAD_SAUMON}),
+        {v:'Vétusté', s:S_HEAD_SAUMON}, {v:'Perf.', s:S_HEAD_SAUMON},
+      ], 22);
+      mergeRange(rr, 1, rr, 10);
+      // Row bleu : nom (cols 1..10) | cellules Vétusté/Perf BLANCHES (icône PNG ancrée plus bas)
+      const rowNom = addRow([
+        {v: elemName, s:S_NAME_BLUE}, ...new Array(9).fill({s:S_NAME_BLUE}),
+        {s: S_CK_NONE},
+        {s: S_CK_NONE},
+      ], 22);
+      mergeRange(rowNom, 1, rowNom, 10);
+      // Zone tableau : 2 colonnes (label gras / valeur) à droite (cols 7..10)
+      // Colonne gauche (cols 1..6) = zone photos / vide
+      // Nombre de lignes à réserver : max(nb rows, 5) + 2
+      const dataRowsCount = Math.max(5, infoRows.length);
+      const rowDataStart = rowNom + 1;
+      for(let i=0;i<dataRowsCount;i++){
+        const cells = new Array(NC);
+        for(let c=0;c<6;c++) cells[c] = {s:S_COUPE_CELL};
+        if(infoRows[i]){
+          cells[6] = {v: infoRows[i].label, s: S_ROW_LBL};
+          cells[7] = {s: S_ROW_LBL};
+          cells[8] = {v: infoRows[i].value, s: S_ROW_VAL};
+          cells[9] = {s: S_ROW_VAL};
+        } else {
+          for(let c=6;c<10;c++) cells[c] = {s:S_BORDER};
+        }
+        // Cellules fantômes des merges verticaux Vétusté/Perf (cols 11/12).
+        // Même raison que dans addParoi : sans style sur chaque row couverte,
+        // les bordures du périmètre ne sont pas tracées.
+        cells[10] = {s: S_CK_NONE};
+        cells[11] = {s: S_CK_NONE};
+        addRow(cells, 22);
+        if(infoRows[i]){
+          mergeRange(rowDataStart+i, 7, rowDataStart+i, 8);
+          mergeRange(rowDataStart+i, 9, rowDataStart+i, 10);
+        } else {
+          mergeRange(rowDataStart+i, 7, rowDataStart+i, 10);
+        }
+      }
+      const rowDataEnd = rowDataStart + dataRowsCount - 1;
+      // Merge vétusté/perf sur toute la zone
+      mergeRange(rowNom, 11, rowDataEnd, 11);
+      mergeRange(rowNom, 12, rowDataEnd, 12);
+      // Ancrage des icônes rondes au centre de la zone fusionnée
+      anchorCkIcon(vetu, rowNom, rowDataEnd, 11);
+      anchorCkIcon(perf, rowNom, rowDataEnd, 12);
+      // Merge zone photo — un seul encadré à gauche pour TOUTES les photos.
+      mergeRange(rowDataStart, 1, rowDataEnd, 6);
+
+      // Toutes les photos sont rangées CÔTE À CÔTE horizontalement dans ce même
+      // encadré, à taille égale. Chacune occupe une tranche verticale de largeur
+      // identique, sur toute la hauteur de l'encadré.
+      const arr = S.photos && S.photos[photoKey];
+      if(arr && arr.length){
+        const nPh = arr.length;
+        const totalCols = 6; // cols 1-6 de l'encadré photo
+        const sliceW = Math.max(1, Math.floor(totalCols / nPh));
+        for(let i=0; i<nPh; i++){
+          const ph = getPhoto(photoKey, i);
+          if(!ph) continue;
+          const subC1 = 1 + i * sliceW;
+          const subC2 = (i === nPh - 1) ? 6 : subC1 + sliceW - 1;
+          addImageAt(ph.idx, rowDataStart, subC1, rowDataEnd, subC2, ph.dim.w, ph.dim.h);
+        }
+      }
+
+      // Observations
+      if(obs){
+        const rowObsT = addRow([
+          {v:'Remarques :', s:S_OBS_TITLE}, ...new Array(NC-1).fill({s:S_OBS_TITLE}),
+        ], 18);
+        mergeRange(rowObsT, 1, rowObsT, NC);
+        String(obs).split('\n').forEach(ln => {
+          const rowO = addRow([{v: ln, s:S_OBS_TEXT}, ...new Array(NC-1).fill({s:S_OBS_TEXT})], 16);
+          mergeRange(rowO, 1, rowO, NC);
+        });
+      }
+
+      addBlank(1);
+    }
+
+    // Icônes PNG rondes des pastilles Vétusté / Performance.
+    // On enregistre une seule fois chaque data URL globale (CK_VERT / CK_ORANGE / CK_ROUGE)
+    // et on réutilise son index pour toutes les ancres.
+    const ckPngIdx = {}; // {'green': idx, 'orange': idx, 'red': idx}
+    function getCkPngIdx(val){
+      if(!val || !(val==='green'||val==='orange'||val==='red')) return null;
+      if(ckPngIdx[val]) return ckPngIdx[val];
+      const dataUrl = val==='green' ? CK_VERT : val==='orange' ? CK_ORANGE : CK_ROUGE;
+      if(typeof dataUrl !== 'string') return null;
+      const r = dataURLToBytes(dataUrl);
+      if(!r) return null;
+      const name = 'ck_'+val+'.png';
+      pngFiles.push({name, data: r.data, jpeg: false});
+      ckPngIdx[val] = pngFiles.length;
+      return ckPngIdx[val];
+    }
+    // Les cellules Vétusté/Perf restent BLANCHES avec bordures (style S_CK_NONE).
+    // L'icône ronde est ancrée au centre géométrique de la zone fusionnée via
+    // oneCellAnchor. Les hauteurs de ligne sont lues directement dans rows[]
+    // pour un centrage exact (pas d'estimation).
+    function anchorCkIcon(val, rowTop, rowBottom, col){
+      const idx = getCkPngIdx(val);
+      if(!idx) return;
+      addImageCenteredIn(idx, rowTop, col, rowBottom, col, 36);
+    }
+
+    // ═══ SYSTÈMES COMMUNS AU SITE (avant les bâtiments) ═══
+    async function renderSharedBlock(items, catKey, title, labelMap, orderList){
+      if(!items.length) return;
+      addH1(title);
+      // Tri par catégorie
+      const sorted = (typeof sortByCategory === 'function')
+        ? sortByCategory(items.map(x=>x.item), orderList).map(({item, originalIdx})=> ({item, orig: items.find(x=>x.item===item), originalIdx}))
+        : items.map((x,i)=>({item:x.item, orig:x, originalIdx:i}));
+      for(const {item, orig} of sorted){
+        const infoRows = buildCvcRows(item, catKey);
+        const titre = (title.split('—')[0].trim()) + ' — ' + (labelMap[item.cat_id] || item.cat_label || 'Équipement');
+        const elemName = item.nom||item.type||('Équipement '+((orig?.originalIdx||0)+1));
+        const photoKey = (typeof pkFor==='function') ? pkFor(catKey==='ecs'?'ecs_ph_'+(orig?.originalIdx||0):catKey+'_'+(orig?.originalIdx||0), orig?.batIdx||0) : '';
+        await addGenericCard(titre, elemName, photoKey, item.perf, item.vetu, infoRows, item.obs);
+      }
+    }
+    function buildCvcRows(item, catKey){
+      const rows = [];
+      const addL = (l,v) => { if(v!=null && v!=='' && v!=='—') rows.push({label:l, value:String(v)}); };
+      addL('Type :', item.type);
+      addL('Nature du réseau :', item.nature);
+      addL('Marque :', item.marque);
+      addL('Modèle :', item.modele);
+      if(catKey==='ch' || catKey==='ecs') addL('Puissance :', item.puissance ? item.puissance+' kW' : '');
+      if(catKey==='ve'){
+        addL('Puissance :', item.puissance ? item.puissance+' W' : '');
+        addL('Débit :', item.debit ? item.debit+' m³/h' : '');
+        addL('Rendement échangeur :', item.rendement ? item.rendement+' %' : '');
+      }
+      if(catKey==='ecs') addL('Volume :', item.volume ? item.volume+' L' : '');
+      addL('Année :', item.annee);
+      addL('Localisation :', item.localisation);
+      // Brûleur (chauffage)
+      if(catKey==='ch'){
+        addL('Brûleur — Type :', item.bruleur_type);
+        addL('Brûleur — Marque :', item.bruleur_marque);
+        addL('Brûleur — Puissance :', item.bruleur_puissance ? item.bruleur_puissance+' kW' : '');
+        addL('Dernier entretien :', item.bruleur_entretien);
+      }
+      addL('Calorifuge — État :', item.cal_etat);
+      addL('Calorifuge — Type :', item.cal_materiau);
+      addL('Calorifuge — Épaisseur :', item.cal_epaisseur ? item.cal_epaisseur+' mm' : '');
+      if(!rows.length) rows.push({label:'Localisation :', value: item.localisation||'—'});
+      return rows;
+    }
+
+    if(hasShared){
+      addBlank(2);
+      const rr = addRow([{v:'🔗 Systèmes communs au site', s:S_BAT_TITLE}, ...new Array(NC-1).fill({s:S_BAT_TITLE})], 36);
+      mergeRange(rr, 1, rr, NC);
+      const rr2 = addRow([{v:'Équipements et usages partagés entre plusieurs bâtiments du site', s:S_SMALL_GRAY}, ...new Array(NC-1).fill({s:S_SMALL_GRAY})], 18);
+      mergeRange(rr2, 1, rr2, NC);
+      addBlank(1);
+      const ORDER_CH=['prod','distrib','emission','regul_c','regul_t','aux','divers'];
+      const ORDER_VE=['equip','regul_t','gaines','regul_c'];
+      const ORDER_ECS=['prod','stock','distrib','aux','regul'];
+      const LABELS_CH={prod:'Production de chaleur',distrib:'Distribution de chaleur',emission:'Émission de chaleur',regul_c:'Régulation centrale chauffage',regul_t:'Régulation terminale chauffage',aux:'Auxiliaire de chauffage',divers:'Divers'};
+      const LABELS_VE={equip:'Équipement de ventilation',regul_t:'Équipement terminal ventilation',gaines:'Gaines de ventilation',regul_c:'Régulation centrale ventilation'};
+      const LABELS_ECS={prod:'Production ECS',stock:'Stockage ECS',distrib:'Distribution ECS',aux:'Auxiliaire ECS',regul:'Régulation centrale ECS'};
+      await renderSharedBlock(sharedCh, 'ch', 'Chauffage — Commun au site', LABELS_CH, ORDER_CH);
+      await renderSharedBlock(sharedVe, 've', 'Ventilation — Commun au site', LABELS_VE, ORDER_VE);
+      await renderSharedBlock(sharedEcs,'ecs','ECS — Commun au site', LABELS_ECS, ORDER_ECS);
+      // Usages partagés : fonction plus simple
+      if(sharedUsg.length){
+        addH1('Usages spécifiques — Commun au site');
+        for(const {item:u, batIdx:usgBatIdx, originalIdx:usgIdx} of sharedUsg){
+          const infoRows = [];
+          if(u.marque) infoRows.push({label:'Marque :', value:u.marque});
+          if(u.modele) infoRows.push({label:'Modèle :', value:u.modele});
+          if(u.localisation) infoRows.push({label:'Localisation :', value:u.localisation});
+          if(!infoRows.length) infoRows.push({label:'Localisation :', value: u.localisation||'—'});
+          const titre = 'Usage — '+(u.label||u.type_id||'Équipement');
+          const photoKey = (typeof pkFor==='function') ? pkFor('usage_'+usgIdx, usgBatIdx) : '';
+          await addGenericCard(titre, u.nom||u.label||('Usage '+(usgIdx+1)), photoKey, u.perf, u.vetu, infoRows, u.obs);
+        }
+      }
+    }
+
+    // ═══ BOUCLE SUR LES BÂTIMENTS ═══
+    const _origBatIdx = S.batIdx;
+    for(let batIdx = 0; batIdx < bats.length; batIdx++){
+      const bat = bats[batIdx];
+      const _n = (bat.murs||[]).length + (bat.planchers_h||[]).length + (bat.planchers_b||[]).length + (bat.planchers_int||[]).length
+        + (bat.menuiseries||[]).length
+        + ((bat.cvc && bat.cvc.chauffage_items)||[]).length
+        + ((bat.cvc && bat.cvc.ventilation_items)||[]).length
+        + ((bat.cvc && bat.cvc.ecs_items)||[]).length
+        + (bat.eclairage||[]).length + (bat.usages||[]).length + (bat.enr||[]).length;
+      if(_n === 0 && bats.length > 1) continue;
+      S.batIdx = batIdx;
+
+      // Titre bâtiment (si > 1 bâtiment)
+      if(bats.length > 1){
+        addBlank(2);
+        const rr = addRow([{v:'Bâtiment '+(batIdx+1)+' — '+(bat.nom||'Sans nom'), s:S_BAT_TITLE}, ...new Array(NC-1).fill({s:S_BAT_TITLE})], 42);
+        mergeRange(rr, 1, rr, NC);
+        addBlank(1);
+        // Metadata
+        const bm = bat.meta||{};
+        const metaB = [
+          bm.type && ['Type', bm.type],
+          bm.erp_type && ['Type ERP', bm.erp_type + (bm.erp_cat ? ' — '+bm.erp_cat : '')],
+          bm.annee && ['Année de construction', bm.annee],
+          bm.nb_niveaux && ['Nombre de niveaux', bm.nb_niveaux],
+          bm.surface && ['Surface', bm.surface+' m²'],
+          bm.nb_occupants && ['Occupants', bm.nb_occupants],
+          bm.ressenti_ete && ['Ressenti été', bm.ressenti_ete],
+          bm.ressenti_hiver && ['Ressenti hiver', bm.ressenti_hiver],
+          (bm.energies && bm.energies.length) && ['Énergies', bm.energies.join(', ')],
+        ].filter(Boolean);
+        metaB.forEach(([l,v])=>{
+          const cells = new Array(NC);
+          cells[3] = {v:l, s:S_BAT_META_LBL};
+          cells[6] = {v:String(v), s:S_BAT_META_VAL};
+          const rr2 = addRow(cells, 20);
+          mergeRange(rr2, 4, rr2, 6);
+          mergeRange(rr2, 7, rr2, 9);
+        });
+        addBlank(1);
+      }
+
+      // PAROIS
+      const parois = [
+        ...(bat.murs||[]).map((d,i)=>({d,cat:'Mur opaque',catKey:'mur',photoKey:(typeof pk==='function'?pk('paroi_mur_'+i):'')})),
+        ...(bat.planchers_h||[]).map((d,i)=>({d,cat:'Plancher haut',catKey:'ph',photoKey:(typeof pk==='function'?pk('paroi_ph_'+i):'')})),
+        ...(bat.planchers_b||[]).map((d,i)=>({d,cat:'Plancher bas',catKey:'pb',photoKey:(typeof pk==='function'?pk('paroi_pb_'+i):'')})),
+        ...(bat.planchers_int||[]).map((d,i)=>({d,cat:'Plancher intermédiaire',catKey:'pi',photoKey:(typeof pk==='function'?pk('planch_int_'+i):'')})),
+      ];
+      if(parois.length){
+        addH1('Parois opaques');
+        for(const {d,catKey,photoKey} of parois){
+          await addParoi(d, catKey, photoKey, batIdx, 0);
+        }
+      }
+
+      // MENUISERIES
+      const menus = bat.menuiseries || [];
+      if(menus.length){
+        addH1('Menuiseries & vitrages');
+        for(let i=0;i<menus.length;i++){
+          const m = menus[i];
+          const infoRows = [];
+          if(m.type) infoRows.push({label:'Type :', value: m.type});
+          if(m.techno) infoRows.push({label:'Vitrage :', value: m.techno});
+          if(m.vitrage) infoRows.push({label:'Composition :', value: m.vitrage});
+          if(m.remplissage) infoRows.push({label:'Remplissage :', value: m.remplissage});
+          if(m.cadre) infoRows.push({label:'Cadre :', value: m.cadre});
+          const uw = (typeof getUw==='function') ? getUw(m) : '';
+          if(uw) infoRows.push({label:'Uw :', value: uw+' W/m².K'});
+          if(m.sw) infoRows.push({label:'Sw :', value: m.sw});
+          if(m.surface) infoRows.push({label:'Surface :', value: m.surface+' m²'});
+          if(m.nb) infoRows.push({label:'Nombre :', value: m.nb});
+          if(m.orient) infoRows.push({label:'Orientation :', value: m.orient});
+          if(m.etanch) infoRows.push({label:'Étanchéité :', value: m.etanch});
+          if(m.localisation) infoRows.push({label:'Localisation :', value: m.localisation});
+          const titre = 'Menuiserie — ' + (m.type||'');
+          const photoKey = (typeof pk==='function') ? pk('menu_'+i) : '';
+          await addGenericCard(titre, m.nom||m.type||('Menuiserie '+(i+1)), photoKey, m.perf, m.vetu, infoRows, m.obs);
+        }
+      }
+
+      // CHAUFFAGE (local uniquement — exclu les partagés)
+      const chItems = ((bat.cvc && bat.cvc.chauffage_items) || []).filter(x => x.partage !== 'site');
+      if(chItems.length){
+        addH1('Chauffage');
+        for(let i=0; i<chItems.length; i++){
+          const item = chItems[i];
+          const origIdx = (bat.cvc && bat.cvc.chauffage_items || []).indexOf(item);
+          const infoRows = buildCvcRows(item, 'ch');
+          const titre = 'Chauffage — '+ (item.cat_label || 'Équipement');
+          const photoKey = (typeof pk==='function') ? pk('ch_'+origIdx) : '';
+          await addGenericCard(titre, item.nom||item.type||('Équipement '+(origIdx+1)), photoKey, item.perf, item.vetu, infoRows, item.obs);
+        }
+      }
+
+      // VENTILATION
+      const veItems = ((bat.cvc && bat.cvc.ventilation_items) || []).filter(x => x.partage !== 'site');
+      if(veItems.length){
+        addH1('Ventilation');
+        for(let i=0; i<veItems.length; i++){
+          const item = veItems[i];
+          const origIdx = (bat.cvc && bat.cvc.ventilation_items || []).indexOf(item);
+          const infoRows = buildCvcRows(item, 've');
+          const titre = 'Ventilation — '+ (item.cat_label || 'Équipement');
+          const photoKey = (typeof pk==='function') ? pk('ve_'+origIdx) : '';
+          await addGenericCard(titre, item.nom||item.type||('Équipement '+(origIdx+1)), photoKey, item.perf, item.vetu, infoRows, item.obs);
+        }
+      }
+
+      // ECS
+      const ecsItems = ((bat.cvc && bat.cvc.ecs_items) || []).filter(x => x.partage !== 'site');
+      if(ecsItems.length){
+        addH1('ECS — Eau Chaude Sanitaire');
+        for(let i=0; i<ecsItems.length; i++){
+          const item = ecsItems[i];
+          const origIdx = (bat.cvc && bat.cvc.ecs_items || []).indexOf(item);
+          const infoRows = buildCvcRows(item, 'ecs');
+          const titre = 'ECS — '+ (item.cat_label || 'Équipement');
+          const photoKey = (typeof pk==='function') ? pk('ecs_ph_'+origIdx) : '';
+          await addGenericCard(titre, item.nom||item.type||('Équipement '+(origIdx+1)), photoKey, item.perf, item.vetu, infoRows, item.obs);
+        }
+      }
+
+      // ÉCLAIRAGE
+      if((bat.eclairage||[]).length){
+        addH1('Éclairage');
+        for(let i=0; i<bat.eclairage.length; i++){
+          const e = bat.eclairage[i];
+          const infoRows = [];
+          const luminaires = (e.luminaires && e.luminaires.length) ? e.luminaires.join(', ') : '';
+          if(e.int_ext) infoRows.push({label:'Type :', value: e.int_ext});
+          if(luminaires) infoRows.push({label:'Luminaires :', value: luminaires});
+          if(e.type) infoRows.push({label:'Source :', value: e.type});
+          if(e.detect) infoRows.push({label:'Régulation :', value: e.detect});
+          if(e.localisation) infoRows.push({label:'Localisation :', value: e.localisation});
+          if(e.puissance) infoRows.push({label:'Puissance :', value: e.puissance+' W'});
+          if(e.quantite) infoRows.push({label:'Quantité :', value: e.quantite});
+          const photoKey = (typeof pk==='function') ? pk('eclai_'+i) : '';
+          await addGenericCard('Éclairage', e.nom||e.zone||('Zone '+(i+1)), photoKey, e.perf, e.vetu, infoRows, e.obs);
+        }
+      }
+
+      // USAGES (local uniquement)
+      const usages = (bat.usages||[]).filter(u => u.partage !== 'site');
+      if(usages.length){
+        addH1('Usages spécifiques');
+        for(let i=0; i<usages.length; i++){
+          const u = usages[i];
+          const origIdx = (bat.usages||[]).indexOf(u);
+          const infoRows = [];
+          if(u.marque) infoRows.push({label:'Marque :', value:u.marque});
+          if(u.modele) infoRows.push({label:'Modèle :', value:u.modele});
+          if(u.localisation) infoRows.push({label:'Localisation :', value:u.localisation});
+          // Appareils détaillés
+          const appDetail = u.app_detail||{};
+          (u.appareils||[]).forEach(a => {
+            const dt = appDetail[a]||{};
+            const parts = [];
+            if(dt.puissance) parts.push(dt.puissance+' W');
+            if(dt.nb) parts.push('×'+dt.nb);
+            infoRows.push({label: a+' :', value: parts.join(' ') || 'présent'});
+          });
+          if(!infoRows.length) infoRows.push({label:'Localisation :', value: u.localisation||'—'});
+          const titre = 'Usage — '+(u.label||u.type_id||'Équipement');
+          const photoKey = (typeof pk==='function') ? pk('usage_'+origIdx) : '';
+          await addGenericCard(titre, u.nom||u.label||('Usage '+(origIdx+1)), photoKey, u.perf, u.vetu, infoRows, u.obs);
+        }
+      }
+
+      // EnR
+      if((bat.enr||[]).length){
+        const ENR_LBL={aucun:'Pas de production EnR',pv:'Panneaux photovoltaïques',solth:'Capteurs solaires thermiques',rcu:'Réseau de chaleur urbain',cogen:'Micro-cogénération',biomasse:'Biomasse / bois',geo:'Géothermie',autre:'Autre'};
+        const enrItems = (bat.enr||[]).filter(e => e.type !== 'aucun');
+        if(enrItems.length){
+          addH1('Énergies renouvelables');
+          for(let i=0; i<bat.enr.length; i++){
+            const e = bat.enr[i];
+            if(e.type==='aucun') continue;
+            const infoRows = [];
+            if(e.puissance_kwc) infoRows.push({label:'Puissance crête :', value: e.puissance_kwc+' kWc'});
+            if(e.nb_modules) infoRows.push({label:'Nb modules :', value: e.nb_modules});
+            if(e.cellules) infoRows.push({label:'Type cellules :', value: e.cellules});
+            if(e.orientation) infoRows.push({label:'Orientation :', value: e.orientation});
+            if(e.inclinaison) infoRows.push({label:'Inclinaison :', value: e.inclinaison+'°'});
+            if(e.usage_pv) infoRows.push({label:'Usage :', value: e.usage_pv});
+            if(e.capteurs) infoRows.push({label:'Type capteurs :', value: e.capteurs});
+            if(e.volume_ballon) infoRows.push({label:'Volume ballon :', value: e.volume_ballon+' L'});
+            if(e.couverture) infoRows.push({label:'Couverture besoins :', value: e.couverture+' %'});
+            if(e.gestionnaire) infoRows.push({label:'Gestionnaire :', value: e.gestionnaire});
+            if(e.taux_enr) infoRows.push({label:'Taux EnR&R :', value: e.taux_enr+' %'});
+            if(e.marque) infoRows.push({label:'Marque :', value: e.marque});
+            if(e.modele) infoRows.push({label:'Modèle :', value: e.modele});
+            if(e.puissance) infoRows.push({label:'Puissance :', value: e.puissance});
+            if(e.surface) infoRows.push({label:'Surface :', value: e.surface+' m²'});
+            if(e.annee) infoRows.push({label:'Année :', value: e.annee});
+            if(e.localisation) infoRows.push({label:'Localisation :', value: e.localisation});
+            if(!infoRows.length) infoRows.push({label:'Localisation :', value: e.localisation||'—'});
+            const titre = 'EnR — '+(ENR_LBL[e.type]||'Production');
+            const photoKey = (typeof pk==='function') ? pk('enr_'+i) : '';
+            await addGenericCard(titre, e.nom||(ENR_LBL[e.type]||'EnR '+(i+1)), photoKey, e.perf, e.vetu, infoRows, e.obs);
+          }
+        }
+      }
+    }
+    S.batIdx = _origBatIdx;
+
+    // ═══ QUESTIONS POSÉES SUR SITE ═══
+    const qa = S.questions_answers||{};
+    const hasAnyAns = Object.values(qa).some(v => v && v.trim());
+    if(hasAnyAns){
+      addH1('Questions posées sur site');
+      const addQuestions = (sections, title) => {
+        const hasAns = sections.some(s => s.items.some(it => qa[it.id] && qa[it.id].trim()));
+        if(!hasAns) return;
+        const rr = addRow([{v:title, s:S_H1}, ...new Array(NC-1).fill({s:S_H1})], 20);
+        mergeRange(rr, 1, rr, NC);
+        sections.forEach(section => {
+          const secHasAns = section.items.some(it => qa[it.id] && qa[it.id].trim());
+          if(!secHasAns) return;
+          const rs = addRow([{v:section.section, s:S_OBS_TITLE}, ...new Array(NC-1).fill({s:S_OBS_TITLE})], 18);
+          mergeRange(rs, 1, rs, NC);
+          section.items.forEach(it => {
+            if(!qa[it.id] || !qa[it.id].trim()) return;
+            const rq = addRow([{v:'Q : '+it.q, s:S_QA_Q}, ...new Array(NC-1).fill({s:S_QA_Q})], 18);
+            mergeRange(rq, 1, rq, NC);
+            const ra = addRow([{v:'R : '+qa[it.id], s:S_QA_A}, ...new Array(NC-1).fill({s:S_QA_A})], 18);
+            mergeRange(ra, 1, ra, NC);
+          });
+        });
+      };
+      if(typeof QUESTIONS_TECH !== 'undefined') addQuestions(QUESTIONS_TECH, 'Au technicien / exploitant');
+      if(typeof QUESTIONS_USER !== 'undefined') addQuestions(QUESTIONS_USER, 'Aux occupants');
+    }
+
+    // ═══ NOTES ═══
+    if(S.notes_generales && S.notes_generales.trim()){
+      addH1('Notes de visite');
+      S.notes_generales.split('\n').forEach(line => {
+        const rr = addRow([{v: line||' ', s:S_OBS_TEXT}, ...new Array(NC-1).fill({s:S_OBS_TEXT})], 16);
+        mergeRange(rr, 1, rr, NC);
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // GÉNÉRATION DES XML
+    // ─────────────────────────────────────────────────────────────────────
+
+    // Pré-encoder toutes les chaînes pour sharedStrings
+    rows.forEach(rw => rw.cells.forEach(c => {
+      if(c && c.v != null && typeof c.v !== 'number') strIdx(c.v);
+    }));
+
+    // sheet1.xml
+    const sheetRows = [];
+    rows.forEach((rw, i) => {
+      const r = i+1;
+      const cellXmls = [];
+      rw.cells.forEach((c, j) => {
+        if(!c) return;
+        const col = colLetter(j+1) + r;
+        const s = c.s != null ? ' s="'+c.s+'"' : '';
+        if(c.v != null && c.v !== ''){
+          if(typeof c.v === 'number' && isFinite(c.v)){
+            cellXmls.push('<c r="'+col+'"'+s+'><v>'+c.v+'</v></c>');
+          } else {
+            cellXmls.push('<c r="'+col+'"'+s+' t="s"><v>'+strIdx(c.v)+'</v></c>');
+          }
+        } else if(s){
+          cellXmls.push('<c r="'+col+'"'+s+'/>');
+        }
+      });
+      const hAttr = rw.h ? ' ht="'+rw.h+'" customHeight="1"' : '';
+      sheetRows.push('<row r="'+r+'"'+hAttr+'>'+cellXmls.join('')+'</row>');
+    });
+    // Déclaration des largeurs : col A étroite (marge gauche), puis NC colonnes principales
+    const colsXml = '<cols>' +
+      '<col min="1" max="1" width="'+COL_A_W+'" customWidth="1"/>' +
+      (new Array(NC)).fill(0).map((_,i)=>'<col min="'+(i+1+COL_OFFSET)+'" max="'+(i+1+COL_OFFSET)+'" width="'+COL_W+'" customWidth="1"/>').join('') +
+      '</cols>';
+    const mergesXml = merges.length ? '<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>' : '';
+    const drawingRef = images.length ? '<drawing r:id="rId1"/>' : '';
+    const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheetViews><sheetView tabSelected="1" workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+      '<sheetFormatPr defaultRowHeight="'+DEFAULT_ROW_H+'"/>' +
+      colsXml +
+      '<sheetData>' + sheetRows.join('') + '</sheetData>' +
+      mergesXml +
+      drawingRef +
+      '</worksheet>';
+
+    // sharedStrings.xml
+    const sstXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="'+strList.length+'" uniqueCount="'+strList.length+'">' +
+      strList.map(s => '<si><t xml:space="preserve">'+escXml(s)+'</t></si>').join('') +
+      '</sst>';
+
+    // styles.xml — on reproduit les 30+ styles définis en constantes
+    // Fonts: 0=default, 1=bold, 2=bold+white, 3=cover title, 4=cover sub (gray), 5=meta label gray, 6=meta val bold
+    // 7=H1 bold navy, 8=small italic gray, 9=bat title big bold, 10=highlight text
+    const fontsXml =
+      '<fonts count="11">' +
+        '<font><sz val="11"/><name val="Calibri"/><color rgb="FF1C1C1A"/></font>' +                       // 0 default
+        '<font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF1C1C1A"/></font>' +                 // 1 bold
+        '<font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font>' +                 // 2 bold white
+        '<font><b/><sz val="26"/><name val="Calibri"/><color rgb="FF2B4D7A"/></font>' +                 // 3 cover title
+        '<font><sz val="14"/><name val="Calibri"/><color rgb="FF6B6965"/></font>' +                    // 4 cover sub
+        '<font><sz val="11"/><name val="Calibri"/><color rgb="FF5F5E5A"/></font>' +                    // 5 meta label
+        '<font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF1C1C1A"/></font>' +                 // 6 meta val (idem 1)
+        '<font><b/><sz val="14"/><name val="Calibri"/><color rgb="FF1C1C1A"/></font>' +                 // 7 H1 bold
+        '<font><i/><sz val="9"/><name val="Calibri"/><color rgb="FF6B6965"/></font>' +                 // 8 small italic gray
+        '<font><b/><sz val="22"/><name val="Calibri"/><color rgb="FF1C1C1A"/></font>' +                 // 9 bat title
+        '<font><b/><sz val="11"/><name val="Calibri"/><color rgb="FF1C1C1A"/></font>' +                 // 10 highlight bold (couleur jaune via fill)
+      '</fonts>';
+
+    // Fills: 0=none, 1=gray125, 2=saumon FEE4D7, 3=bleu pale DBE2F4, 4=jaune FFFF00, 5=gris F5F7FB
+    // 6=vert pastel C6EFCE, 7=orange pastel FFC000, 8=rouge pastel FF8080, 9=bleu pastel 00B0F0
+    // 10=gris pale F2F2F2, 11=blanc FFFFFF
+    const fillsXml =
+      '<fills count="12">' +
+        '<fill><patternFill patternType="none"/></fill>' +
+        '<fill><patternFill patternType="gray125"/></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFEE4D7"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFDBE2F4"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFF5F7FB"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFFC000"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFF8080"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF00B0F0"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill>' +
+      '</fills>';
+
+    // Borders: 0=none, 1=all thin black, 2=top+bottom only, 3=left+right+bottom (pour bandeau R col2)
+    const bAll =
+      '<border>'+
+        '<left style="thin"><color rgb="FF000000"/></left>'+
+        '<right style="thin"><color rgb="FF000000"/></right>'+
+        '<top style="thin"><color rgb="FF000000"/></top>'+
+        '<bottom style="thin"><color rgb="FF000000"/></bottom>'+
+      '</border>';
+    const bordersXml =
+      '<borders count="3">' +
+        '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+        bAll +
+        '<border><left/><right/><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>' +
+      '</borders>';
+
+    // cellStyleXfs : 1 style par défaut
+    const cellStyleXfs = '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>';
+
+    // cellXfs : correspond aux S0..S_QA_A (indices)
+    // Format : xf fontId=X fillId=Y borderId=Z + alignment
+    // Alignment : horizontal=center|left|right, vertical=center, wrapText=1
+    const xf = (font, fill, border, align) => {
+      const alignXml = align ? '<alignment'+Object.entries(align).map(([k,v])=>' '+k+'="'+v+'"').join('')+'/>' : '';
+      const applyAlign = align ? ' applyAlignment="1"' : '';
+      return '<xf numFmtId="0" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyFont="1" applyFill="1" applyBorder="1"'+applyAlign+'>'+alignXml+'</xf>';
+    };
+    // Ordre important = correspond aux constantes S0..
+    const cellXfsList = [
+      xf(0, 0, 0),                                                           // 0 default
+      xf(3, 0, 0, {horizontal:'center', vertical:'center'}),                 // 1 cover title
+      xf(4, 0, 0, {horizontal:'center', vertical:'center'}),                 // 2 cover sub
+      xf(5, 0, 0, {horizontal:'right', vertical:'center'}),                  // 3 meta label
+      xf(6, 0, 0, {horizontal:'left', vertical:'center'}),                   // 4 meta val
+      xf(7, 10, 2, {horizontal:'left', vertical:'center'}),                  // 5 H1 (fond gris pâle, bordure haut/bas)
+      xf(1, 2, 1, {horizontal:'center', vertical:'center', wrapText:'1'}),   // 6 head saumon
+      xf(1, 3, 1, {horizontal:'center', vertical:'center', wrapText:'1'}),   // 7 nom bleu
+      xf(0, 0, 1, {horizontal:'left', vertical:'center', wrapText:'1'}),     // 8 border simple
+      xf(0, 11, 1, {horizontal:'center', vertical:'center'}),                // 9 coupe cell (blanc, bordures)
+      xf(1, 5, 1, {horizontal:'left', vertical:'center', wrapText:'1'}),     // 10 localisation
+      xf(1, 0, 1, {horizontal:'right', vertical:'center'}),                  // 11 R label
+      xf(1, 4, 1, {horizontal:'left', vertical:'center'}),                   // 12 R val highlight jaune
+      xf(0, 0, 1, {horizontal:'left', vertical:'center'}),                   // 13 R CEE val
+      xf(1, 4, 1, {horizontal:'center', vertical:'center', wrapText:'1'}),   // 14 phrase CEE highlight
+      xf(1, 0, 0, {horizontal:'left', vertical:'center'}),                   // 15 obs title
+      xf(0, 0, 0, {horizontal:'left', vertical:'center', wrapText:'1'}),     // 16 obs text
+      xf(9, 0, 0, {horizontal:'center', vertical:'center', wrapText:'1'}),   // 17 bat title
+      xf(0, 11, 1, {horizontal:'center', vertical:'center'}),                // 18 ck none
+      xf(1, 6, 1, {horizontal:'center', vertical:'center'}),                 // 19 ck green
+      xf(1, 7, 1, {horizontal:'center', vertical:'center'}),                 // 20 ck orange
+      xf(2, 8, 1, {horizontal:'center', vertical:'center'}),                 // 21 ck red (texte blanc)
+      xf(2, 9, 1, {horizontal:'center', vertical:'center'}),                 // 22 ck blue (texte blanc)
+      xf(1, 0, 1, {horizontal:'right', vertical:'center', wrapText:'1'}),    // 23 row label
+      xf(0, 0, 1, {horizontal:'left', vertical:'center', wrapText:'1'}),     // 24 row value
+      xf(5, 0, 0, {horizontal:'right', vertical:'center'}),                  // 25 bat meta label
+      xf(6, 0, 0, {horizontal:'left', vertical:'center'}),                   // 26 bat meta val
+      xf(2, 9, 0, {horizontal:'center', vertical:'center'}),                 // 27 shared block header
+      xf(8, 0, 0, {horizontal:'center', vertical:'center'}),                 // 28 small gray italic
+      xf(1, 0, 0, {horizontal:'left', vertical:'center', wrapText:'1'}),     // 29 QA Q
+      xf(0, 0, 0, {horizontal:'left', vertical:'center', wrapText:'1'}),     // 30 QA A
+    ];
+    const cellXfsXml = '<cellXfs count="'+cellXfsList.length+'">' + cellXfsList.join('') + '</cellXfs>';
+
+    const stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      fontsXml + fillsXml + bordersXml + cellStyleXfs + cellXfsXml +
+      '</styleSheet>';
+
+    // drawings/drawing1.xml : ancrage des images
+    //  - mode 'two' : twoCellAnchor (image cale entre 2 cellules)
+    //  - mode 'one' : oneCellAnchor (image à taille fixe ancrée au centre d'une cellule)
+    const EMU_PER_PX = 9525;
+    const drawingXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      images.map((img, i) => {
+        const rId = 'rId'+(i+1);
+        const picXml =
+          '<xdr:pic>'+
+            '<xdr:nvPicPr>'+
+              '<xdr:cNvPr id="'+(i+1)+'" name="Image '+(i+1)+'"/>'+
+              '<xdr:cNvPicPr/>'+
+            '</xdr:nvPicPr>'+
+            '<xdr:blipFill>'+
+              '<a:blip r:embed="'+rId+'"/>'+
+              '<a:stretch><a:fillRect/></a:stretch>'+
+            '</xdr:blipFill>'+
+            '<xdr:spPr>'+
+              '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'+
+            '</xdr:spPr>'+
+          '</xdr:pic>';
+        if(img.mode === 'one'){
+          const cx = (img.sizeW != null ? img.sizeW : img.sizePx) * EMU_PER_PX;
+          const cy = (img.sizeH != null ? img.sizeH : img.sizePx) * EMU_PER_PX;
+          return '<xdr:oneCellAnchor>'+
+            '<xdr:from>'+
+              '<xdr:col>'+img.fromCol+'</xdr:col><xdr:colOff>'+(img.offX*EMU_PER_PX)+'</xdr:colOff>'+
+              '<xdr:row>'+img.fromRow+'</xdr:row><xdr:rowOff>'+(img.offY*EMU_PER_PX)+'</xdr:rowOff>'+
+            '</xdr:from>'+
+            '<xdr:ext cx="'+cx+'" cy="'+cy+'"/>'+
+            picXml +
+            '<xdr:clientData/>'+
+          '</xdr:oneCellAnchor>';
+        }
+        return '<xdr:twoCellAnchor>'+
+          '<xdr:from>'+
+            '<xdr:col>'+img.fromCol+'</xdr:col><xdr:colOff>19050</xdr:colOff>'+
+            '<xdr:row>'+img.fromRow+'</xdr:row><xdr:rowOff>19050</xdr:rowOff>'+
+          '</xdr:from>'+
+          '<xdr:to>'+
+            '<xdr:col>'+img.toCol+'</xdr:col><xdr:colOff>0</xdr:colOff>'+
+            '<xdr:row>'+img.toRow+'</xdr:row><xdr:rowOff>0</xdr:rowOff>'+
+          '</xdr:to>'+
+          picXml +
+          '<xdr:clientData/>'+
+        '</xdr:twoCellAnchor>';
+      }).join('') +
+      '</xdr:wsDr>';
+
+    // drawing1.xml.rels
+    const drawingRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      images.map((img, i) => {
+        const pngFile = pngFiles[img.idxPng-1];
+        const ext = pngFile.jpeg ? 'jpg' : 'png';
+        const typeMedia = pngFile.jpeg ? 'image/jpeg' : 'image/png';
+        return '<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/'+pngFile.name+'"/>';
+      }).join('') +
+      '</Relationships>';
+
+    // sheet1.xml.rels : lien vers drawing1.xml
+    const sheetRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      (images.length ? '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>' : '') +
+      '</Relationships>';
+
+    // workbook.xml
+    const workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="Rapport" sheetId="1" r:id="rId1"/></sheets>' +
+      '</workbook>';
+    const workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>';
+    const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>';
+
+    // Content_Types
+    const mediaDefaults = (pngFiles.some(f=>f.jpeg) ? '<Default Extension="jpg" ContentType="image/jpeg"/>' : '') +
+                         (pngFiles.some(f=>!f.jpeg) ? '<Default Extension="png" ContentType="image/png"/>' : '');
+    const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      mediaDefaults +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      (images.length ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : '') +
+      '</Types>';
+
+    // Assemblage final
+    const files = [
+      {name:'[Content_Types].xml', data: contentTypes},
+      {name:'_rels/.rels', data: rootRels},
+      {name:'xl/workbook.xml', data: workbookXml},
+      {name:'xl/_rels/workbook.xml.rels', data: workbookRels},
+      {name:'xl/styles.xml', data: stylesXml},
+      {name:'xl/sharedStrings.xml', data: sstXml},
+      {name:'xl/worksheets/sheet1.xml', data: sheetXml},
+    ];
+    if(images.length){
+      files.push({name:'xl/worksheets/_rels/sheet1.xml.rels', data: sheetRels});
+      files.push({name:'xl/drawings/drawing1.xml', data: drawingXml});
+      files.push({name:'xl/drawings/_rels/drawing1.xml.rels', data: drawingRels});
+      // Images binaires
+      pngFiles.forEach(f => {
+        files.push({name:'xl/media/'+f.name, data: f.data});
+      });
+    }
+
+    const zipBytes = MINI_ZIP.zip(files);
+    const blob = new Blob([zipBytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const nf = [(S.site.num_affaire||'').replace(/[^a-zA-Z0-9]/g,'_'),(S.site.nom||'audit').replace(/[^a-zA-Z0-9à-ÿ _-]/g,'_')].filter(Boolean).join('_')+'_relevé';
+    a.download = nf + '.xlsx';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+    toast('Rapport Excel téléchargé');
+  } catch(err){
+    console.error(err);
+    toast('Erreur Excel : '+ (err.message||err).toString().substring(0,80));
+  }
+}
+
+
 /* WORD EXPORT */
 async function exportWord(){
   if(typeof docx==='undefined'){toast('Bibliothèque non disponible');return;}
@@ -25100,35 +26964,11 @@ async function exportWord(){
   // ═══ VALEURS DE RÉFÉRENCE CEE ═══
   // R et Uw conformes au référentiel CEE (logement/tertiaire selon le cas)
   // Sources : fiches CEE BAR-EN / BAT-EN
-  function isLogement(typeBat){
-    if(!typeBat)return true; // par défaut on considère logement
-    const t=String(typeBat).toLowerCase();
-    return t.includes('maison')||t.includes('logement')||t.includes('résidence')||t.includes('foyer')||t.includes('mixte');
-  }
-  const _isLog=isLogement((S.site&&S.site.type)||'');
-  // Valeurs R CEE (m².K/W) selon catégorie + sous-type
-  function getCeeR(catLabel,sousType){
-    const c=String(catLabel||'').toLowerCase();
-    const s=String(sousType||'').toLowerCase();
-    if(c.includes('mur'))return 3.7;
-    if(c.includes('plancher bas'))return 3.0;
-    if(c.includes('plancher haut')||c.includes('toiture')){
-      if(s.includes('terrasse'))return 4.5;
-      if(s.includes('rampant'))return 6.0;
-      if(s.includes('comble'))return _isLog?7.0:6.0;
-      if(s.includes('local non chauffé'))return _isLog?7.0:6.0; // assimilé combles
-      return _isLog?7.0:6.0; // défaut prudent
-    }
-    return null;
-  }
-  // Valeurs Uw CEE (W/m².K) selon type de menuiserie
-  function getCeeUw(menuType){
-    // CEE Uw : 1.5 W/m².K pour tous types de menuiserie
-    return 1.5;
-  }
-  // Anciennes constantes — conservées pour la compatibilité (CSV, etc.)
-  const CEE_R={'Mur opaque':3.7,'Plancher haut':_isLog?7.0:6.0,'Plancher bas':3.0,'Plancher intermédiaire':3.0};
-  const CEE_UW=1.5;
+  // Les fonctions getCeeR / getCeeUw / isLogement / compareCeeR / compareCeeU
+  // sont désormais définies globalement en haut du script, donc partagées entre
+  // l'app, le rapport Word et l'export Excel.
+  const _isLog = isLogementCee((S.site && S.site.type) || '');
+  const _typeBat = (S.site && S.site.type) || '';
 
   // Prétraitement des photos : décodage natif, recompression JPEG, dimensions natives.
   // Effectué une seule fois avant de construire le document, pour que makeImg respecte le ratio.
@@ -25138,8 +26978,11 @@ async function exportWord(){
   // Bandeau titre (saumon) | nom élément (bleu-gris) | Vétusté | Perf.
   // Filigrane "remplacer avec screen cometh" en lieu et place de la photo.
   // Bandeau R : "R : entrer les valeurs de l'isolant renseigné sur COMETH" (surligné jaune)
-      function paroisCard(catLabel, elemName, photoKey, surface, rv, perf, vetu, ceeKey, obs, localisation, sousType){
-    const ceeR=getCeeR(ceeKey,sousType);
+      function paroisCard(catLabel, elemName, photoKey, surface, rv, perf, vetu, ceeKey, obs, localisation, sousType, coupePng){
+    const ceeR=getCeeR(ceeKey,sousType,_typeBat);
+    // Comparaison automatique R isolant vs R CEE
+    const _cmp = compareCeeR(rv, ceeR);
+    const _cmpColor = _cmp.color==='green' ? '1E7A3C' : (_cmp.color==='red' ? 'B4372A' : '6B6965');
     const CL=8004; const CV=1100; const CP=1100;
     const CW=CL+CV+CP;
     // Marges compactes propres aux parois (cible : 2 parois par page A4)
@@ -25173,16 +27016,87 @@ async function exportWord(){
       }),
       ckCell(vetu,CV,2),ckCell(perf,CP,2),
     ]}));
-    // Row 2 : filigrane COMETH (à la place de la photo) — ckCells déjà couverts par rowspan
-    // Grand espace blanc pour permettre de coller le schéma COMETH (cible : 2 parois par page A4)
-    const filigraneContent=[
-      new Paragraph({spacing:{before:1900,after:1900},alignment:AlignmentType.CENTER,
-        children:[highlightRun('zone réservée pour les schémas COMETH',{size:24,bold:true,color:'1C1C1A'})]}),
-    ];
-    trows.push(new TableRow({children:[
-      new TableCell({borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
-        width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:filigraneContent}),
-    ]}));
+    // Row 2 : zone visuelle (coupe + photos). 4 cas comme l'Excel :
+    //   1. coupe + photos → côte à côte (coupe à gauche, photos à droite)
+    //   2. coupe seule   → coupe centrée pleine largeur
+    //   3. photos seules → photos centrées pleine largeur
+    //   4. rien          → placeholder COMETH
+    const _parPhotos = (S.photos && photoKey && S.photos[photoKey]) || [];
+    const _hasCoupe = !!(coupePng && coupePng.data);
+    const _hasPhotos = _parPhotos.length > 0;
+
+    // Fabrique un Paragraph image de coupe adapté à une boîte maxW x maxH
+    function _coupePara(maxW, maxH){
+      const ratio = coupePng.w / coupePng.h;
+      let w = maxW, h = maxW/ratio;
+      if(h > maxH){ h = maxH; w = maxH*ratio; }
+      return new Paragraph({spacing:{before:120,after:120},alignment:AlignmentType.CENTER,
+        children:[ new ImageRun({data: coupePng.data, transformation:{width: Math.round(w), height: Math.round(h)}, type:'png'}) ]});
+    }
+
+    if(_hasCoupe && _hasPhotos){
+      // Tableau imbriqué 2 colonnes (coupe | photos) à l'intérieur de la cellule unique
+      const halfW = Math.floor(CL/2);
+      const halfW2 = CL - halfW;
+      const coupePara = _coupePara(230, 220);
+      const photosParas = buildPhotosParagraphs(photoKey, 230, 220) || [
+        new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'—',font:'Calibri',size:20,color:'AAAAAA'})]})
+      ];
+      const innerTable = new Table({
+        width:{size:CL,type:WidthType.DXA},
+        layout:TableLayoutType.FIXED,
+        columnWidths:[halfW, halfW2],
+        borders:{top:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                 bottom:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                 left:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                 right:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                 insideHorizontal:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                 insideVertical:{style:BorderStyle.SINGLE,size:4,color:'000000'}},
+        rows:[new TableRow({children:[
+          new TableCell({borders:{top:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                                   bottom:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                                   left:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                                   right:{style:BorderStyle.SINGLE,size:4,color:'000000'}},
+            margins:{top:40,bottom:40,left:40,right:40},
+            width:{size:halfW,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:[coupePara]}),
+          new TableCell({borders:{top:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                                   bottom:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},
+                                   left:{style:BorderStyle.SINGLE,size:4,color:'000000'},
+                                   right:{style:BorderStyle.NONE,size:0,color:'FFFFFF'}},
+            margins:{top:40,bottom:40,left:40,right:40},
+            width:{size:halfW2,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:photosParas}),
+        ]})]
+      });
+      trows.push(new TableRow({children:[
+        new TableCell({borders:allBorders,margins:{top:0,bottom:0,left:0,right:0},
+          width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:[innerTable]}),
+      ]}));
+    } else if(_hasCoupe){
+      // Coupe seule, pleine largeur
+      const coupePara = _coupePara(500, 230);
+      trows.push(new TableRow({children:[
+        new TableCell({borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
+          width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:[coupePara]}),
+      ]}));
+    } else if(_hasPhotos){
+      // Photos seules, pleine largeur
+      const photosParas = buildPhotosParagraphs(photoKey, 500, 230) || [
+        new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'—',font:'Calibri',size:20,color:'AAAAAA'})]})
+      ];
+      trows.push(new TableRow({children:[
+        new TableCell({borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
+          width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:photosParas}),
+      ]}));
+    } else {
+      // Placeholder COMETH : grand espace blanc pour y coller le schéma
+      trows.push(new TableRow({children:[
+        new TableCell({borders:allBorders,margins:{top:40,bottom:40,left:40,right:40},
+          width:{size:CL,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,children:[
+            new Paragraph({spacing:{before:1900,after:1900},alignment:AlignmentType.CENTER,
+              children:[highlightRun('zone réservée pour les schémas COMETH',{size:24,bold:true,color:'1C1C1A'})]}),
+          ]}),
+      ]}));
+    }
     // Table principale (sans bandeau R, sans observations)
     const mainTable=new Table({width:{size:TW,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[CL,CV,CP],rows:trows});
     // Encadré Localisation (juste au-dessus du bandeau R) — bordures noires, pleine largeur
@@ -25232,12 +27146,14 @@ async function exportWord(){
           new TableCell({borders:rBdrC2Top,margins:cellMargR,width:{size:R_C2,type:WidthType.DXA},
             verticalAlign:VerticalAlign.CENTER,
             children:[new Paragraph({children:[
-              highlightRun("valeurs COMETH",{size:24})
+              rv!=null
+                ? new TextRun({text: rv.toFixed(2)+' m².K/W', font:'Calibri', size:24, color:'1C1C1A'})
+                : highlightRun("valeurs COMETH",{size:24})
             ]})]}),
           new TableCell({rowSpan:2,borders:rBdrC3,margins:cellMargR,width:{size:R_C3,type:WidthType.DXA},
             verticalAlign:VerticalAlign.CENTER,
             children:[new Paragraph({alignment:AlignmentType.CENTER,children:[
-              highlightRun('Comparaison CEE à compléter',{size:24,bold:true,color:'1C1C1A'})
+              new TextRun({text: _cmp.text, font:'Calibri', size:24, bold:true, color:_cmpColor})
             ]})]}),
         ]}),
         // Ligne 2 : "R CEE :" | valeur R CEE
@@ -25264,7 +27180,7 @@ async function exportWord(){
     const uwVal=uw?parseFloat(uw):null;
     const ceeUw=getCeeUw(m.type);
     const meetsCEE=uwVal!==null?uwVal<=ceeUw:null;
-    const ceeText=meetsCEE===null?'':meetsCEE?'Respecte les critères CEE':'Ne respecte pas les critères CEE';
+    const ceeText=meetsCEE===null?'':meetsCEE?'Respecte le standard CEE':'Ne respecte pas le standard CEE';
     const ceeColor=meetsCEE===false?'C0392B':meetsCEE===true?'3B6D11':'888888';
 
     // Construction des lignes d'infos (sans Dimensions)
@@ -25596,7 +27512,9 @@ async function exportWord(){
   // vers le bâtiment courant grâce à S.batIdx.
   const _origBatIdx = S.batIdx;
   const _bats = S.batiments || [];
-  _bats.forEach((_bat, _batIdx) => {
+  // for...of (et non forEach) pour permettre await à l'intérieur (pré-génération PNG des coupes).
+  for(let _batIdx = 0; _batIdx < _bats.length; _batIdx++){
+    const _bat = _bats[_batIdx];
     // Compter les éléments du bâtiment ; skip s'il est totalement vide (et qu'il y en a d'autres)
     const _n = (_bat.murs||[]).length + (_bat.planchers_h||[]).length + (_bat.planchers_b||[]).length + (_bat.planchers_int||[]).length
       + (_bat.menuiseries||[]).length
@@ -25604,7 +27522,7 @@ async function exportWord(){
       + ((_bat.cvc && _bat.cvc.ventilation_items)||[]).length
       + ((_bat.cvc && _bat.cvc.ecs_items)||[]).length
       + (_bat.eclairage||[]).length + (_bat.usages||[]).length + (_bat.enr||[]).length;
-    if (_n === 0 && _bats.length > 1) return;
+    if (_n === 0 && _bats.length > 1) continue;
 
     S.batIdx = _batIdx; // les alias pointent maintenant vers ce bâtiment
 
@@ -25648,19 +27566,30 @@ async function exportWord(){
       }
     }
 
-  // PAROIS
+  // PAROIS — on inclut catKey (clé technique mur/ph/pb/pi) pour générer la coupe
   const allParoisData=[
-    ...S.murs.map((d,i)=>({d,cat:'Mur opaque',photoKey:pk('paroi_mur_'+i)})),
-    ...S.planchers_h.map((d,i)=>({d,cat:'Plancher haut',photoKey:pk('paroi_ph_'+i)})),
-    ...S.planchers_b.map((d,i)=>({d,cat:'Plancher bas',photoKey:pk('paroi_pb_'+i)})),
-    ...(S.planchers_int||[]).map((d,i)=>({d,cat:'Plancher intermédiaire',photoKey:pk('planch_int_'+i)})),
+    ...S.murs.map((d,i)=>({d,cat:'Mur opaque',catKey:'mur',photoKey:pk('paroi_mur_'+i)})),
+    ...S.planchers_h.map((d,i)=>({d,cat:'Plancher haut',catKey:'ph',photoKey:pk('paroi_ph_'+i)})),
+    ...S.planchers_b.map((d,i)=>({d,cat:'Plancher bas',catKey:'pb',photoKey:pk('paroi_pb_'+i)})),
+    ...(S.planchers_int||[]).map((d,i)=>({d,cat:'Plancher intermédiaire',catKey:'pi',photoKey:pk('planch_int_'+i)})),
   ];
   if(allParoisData.length>0){
     content.push(pgBreak());
     content.push(h1('Parois opaques'));
-    allParoisData.forEach(({d,cat,photoKey})=>{
-      const rv=calcR(d.e_paroi,d.mat_paroi,d.e_iso,d.mat_iso);
-      content.push(...paroisCard(cat,d.nom||d.sous_type||'Paroi',photoKey,d.surface||'',rv,d.perf,d.vetu,cat,d.obs,d.localisation,d.sous_type));
+    // Pré-génération des PNG de coupe (async) — une boucle for...of pour pouvoir await
+    for(const entry of allParoisData){
+      try {
+        const svg = COUPE.drawSVG(COUPE.resolveCoupe(entry.d, entry.catKey));
+        entry.coupePng = await COUPE.svgToPng(svg, 2);
+      } catch(e){
+        console.warn('Génération coupe échouée pour une paroi :', e);
+        entry.coupePng = null;
+      }
+    }
+    allParoisData.forEach(({d,cat,photoKey,coupePng})=>{
+      // R isolant = valeur saisie manuellement par l'auditeur
+      const rv = getParoiR(d);
+      content.push(...paroisCard(cat,d.nom||d.sous_type||'Paroi',photoKey,d.surface||'',rv,d.perf,d.vetu,cat,d.obs,d.localisation,d.sous_type,coupePng));
     });
   }
 
@@ -25894,7 +27823,7 @@ async function exportWord(){
     });
   }
 
-  }); // fin boucle bâtiments
+  } // fin boucle bâtiments
   S.batIdx = _origBatIdx;
 
   // QUESTIONS POSEES SUR SITE
@@ -26300,15 +28229,302 @@ function paroisCard(cat, items, types){
         <div class="fld"><label>Épaisseur isolant (cm)</label><input type="number" min="0" max="100" placeholder="ex: 10" value="${d.e_iso||''}" onchange="setParoiNum('${cat}',${i},'e_iso',this.value)"></div>
         <div class="fld fc"><label>Remarques</label><textarea rows="2" placeholder="État, défauts, ponts thermiques..." onchange="setParoi('${cat}',${i},'obs',this.value)">${d.obs||''}</textarea></div>
       </div>
-      ${u!==null?`<div class="ubox"><span class="ub-lbl">U calculé — ${uPerf(u)}</span><span class="ub-val" id="u_${cat}_${i}">${uLbl(u)}</span></div>`:`<div class="ubox" style="opacity:0.4"><span class="ub-lbl">U calculé</span><span class="ub-val" id="u_${cat}_${i}">—</span></div>`}
+      ${(function(){
+        // Bloc R isolant (calc auto + forçage manuel) + comparaison CEE
+        const typeBat = (S.site && S.site.type) || '';
+        const ceeR = getCeeR(cat, d.sous_type, typeBat);
+        const rInfo = getParoiRInfo(d);
+        const rUsed = rInfo.value;
+        const rCalcAuto = (typeof calcR === 'function') ? calcR(d.e_paroi,d.mat_paroi,d.e_iso,d.mat_iso) : null;
+        const cmp = compareCeeR(rUsed, ceeR);
+        const bgColor = cmp.ok === true ? '#DEF5E5' : cmp.ok === false ? '#FCE4E4' : '#F0F4FA';
+        const txtColor = cmp.ok === true ? '#1E7A3C' : cmp.ok === false ? '#B4372A' : '#6B6965';
+        const borderC = cmp.ok === true ? '#A8D9B7' : cmp.ok === false ? '#F2B1B1' : '#C9D5E8';
+        const forced = rInfo.source === 'manual';
+        const autoTxt = rCalcAuto!=null ? rCalcAuto.toFixed(2)+' m².K/W' : '—';
+        return `<div style="margin-top:10px;display:grid;grid-template-columns:1.1fr 1.1fr 1fr 1.4fr;gap:10px;align-items:stretch">
+          <div style="padding:9px 11px;background:#F8FAFC;border:1.5px solid #E5E7EB;border-radius:6px;display:flex;flex-direction:column;gap:2px">
+            <div style="font-size:10px;color:var(--text-2);font-weight:600;text-transform:uppercase;letter-spacing:.04em">R calculé auto</div>
+            <div style="font-size:15px;font-weight:600;color:var(--navy)">${autoTxt}</div>
+          </div>
+          <div class="fld" style="margin:0"><label style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;letter-spacing:.04em">R forcé (m².K/W)</label>
+            <input type="number" step="0.01" min="0" placeholder="laisser vide pour utiliser l'auto" value="${d.r_manual||''}" onchange="setParoiNum('${cat}',${i},'r_manual',this.value)" style="padding:9px 11px;font-size:14px;font-weight:600;border-color:${forced?'#D88458':'#E5E7EB'}" title="Si renseigné, cette valeur remplace le R calculé pour la comparaison CEE">
+          </div>
+          <div style="padding:9px 11px;background:#F8FAFC;border:1.5px solid #E5E7EB;border-radius:6px;display:flex;flex-direction:column;gap:2px">
+            <div style="font-size:10px;color:var(--text-2);font-weight:600;text-transform:uppercase;letter-spacing:.04em">R CEE requis</div>
+            <div style="font-size:15px;font-weight:600;color:var(--navy)">${ceeR!=null?ceeR+' m².K/W':'—'}</div>
+          </div>
+          <div style="padding:9px 11px;background:${bgColor};border:1.5px solid ${borderC};border-radius:6px;display:flex;flex-direction:column;justify-content:center;gap:2px">
+            <div style="font-size:10px;color:${txtColor};font-weight:600;text-transform:uppercase;letter-spacing:.04em">Comparaison standard CEE</div>
+            <div style="font-size:13px;font-weight:700;color:${txtColor}">${cmp.text}${rUsed!=null?` <span style="font-weight:500;font-size:11px;opacity:.75">(R ${forced?'forcé':'auto'}&nbsp;= ${rUsed.toFixed(2)})</span>`:''}</div>
+          </div>
+        </div>`;
+      })()}
       ${vetuPerfBlock('p_'+cat+'_'+i+'_v','p_'+cat+'_'+i+'_p',v=>setParoiInd(cat,i,'vetu',v),v=>setParoiInd(cat,i,'perf',v),d.vetu||'',d.perf||'')}
+      ${coupePreviewBlock(cat,i,d)}
       ${photoBlock(pk('paroi_'+cat+'_'+i),'Photo paroi '+(i+1))}
     </div>`;
   }).join('');
 }
 
+// Aperçu de la coupe de la paroi + bouton d'édition
+// Appelé depuis paroisCard() pour chaque paroi
+function coupePreviewBlock(cat, i, d){
+  let svg = '';
+  try { svg = COUPE.drawSVG(COUPE.resolveCoupe(d, cat)); } catch(e){ svg = ''; }
+  const custom = COUPE.isValidCoupe(d && d.coupe);
+  return `<div style="margin-top:10px;padding:10px 12px;background:#F8FAFC;border:1px solid #E5E7EB;border-radius:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:12px;flex-wrap:wrap">
+      <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--navy)">
+        Coupe schématique ${custom ? '<span style="display:inline-block;margin-left:6px;padding:2px 6px;background:#FFF0E0;color:#B46600;border-radius:3px;font-size:10px;letter-spacing:0;text-transform:none">personnalisée</span>' : '<span style="display:inline-block;margin-left:6px;padding:2px 6px;background:#EFF4FA;color:#5A80B0;border-radius:3px;font-size:10px;letter-spacing:0;text-transform:none">auto depuis vos données</span>'}
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn-b" style="padding:5px 10px;font-size:12px" onclick="openCoupeEditor('${cat}',${i})">Modifier la coupe</button>
+        ${custom ? `<button class="btn-b" style="padding:5px 10px;font-size:12px" onclick="resetCoupe('${cat}',${i})">Régénérer auto</button>` : ''}
+      </div>
+    </div>
+    <div style="background:#fff;border:1px solid #E5E7EB;border-radius:6px;padding:8px;display:flex;justify-content:center;max-height:280px;overflow:auto">
+      ${svg ? `<div style="max-width:100%;max-height:260px">${svg.replace('<svg','<svg style="max-width:100%;max-height:260px;height:auto;width:auto"')}</div>` : '<div style="padding:30px;color:#999;font-size:12px;font-style:italic">Aucune donnée saisie — ajoutez un matériau et une épaisseur pour voir la coupe.</div>'}
+    </div>
+  </div>`;
+}
+
+// Régénère la coupe automatiquement depuis les données (supprime la coupe personnalisée)
+function resetCoupe(cat, i){
+  const arr = cat==='mur'?S.murs:cat==='ph'?S.planchers_h:cat==='pb'?S.planchers_b:(S.planchers_int||[]);
+  if(arr[i] && arr[i].coupe){
+    delete arr[i].coupe;
+    save(); render();
+    toast('Coupe régénérée automatiquement');
+  }
+}
+
+// ═══ ÉDITEUR DE COUPE (modal) ═══
+let COUPE_EDIT = null; // { cat, i, coupe }
+
+function openCoupeEditor(cat, i){
+  const arr = cat==='mur'?S.murs:cat==='ph'?S.planchers_h:cat==='pb'?S.planchers_b:(S.planchers_int||[]);
+  const d = arr[i];
+  if(!d) return;
+  // Travaille sur une copie profonde — commit seulement à la validation
+  const base = COUPE.resolveCoupe(d, cat);
+  COUPE_EDIT = {
+    cat, i,
+    coupe: JSON.parse(JSON.stringify(base))
+  };
+  renderCoupeEditor();
+}
+
+function closeCoupeEditor(save){
+  if(save && COUPE_EDIT){
+    const arr = COUPE_EDIT.cat==='mur'?S.murs:COUPE_EDIT.cat==='ph'?S.planchers_h:COUPE_EDIT.cat==='pb'?S.planchers_b:(S.planchers_int||[]);
+    const d = arr[COUPE_EDIT.i];
+    if(d){
+      d.coupe = COUPE_EDIT.coupe;
+      window.save && window.save();
+      toast('Coupe enregistrée');
+    }
+  }
+  COUPE_EDIT = null;
+  const m = document.getElementById('coupe-editor-modal');
+  if(m) m.remove();
+  render();
+}
+
+function coupeEditLayerSet(idx, key, val){
+  if(!COUPE_EDIT) return;
+  const l = COUPE_EDIT.coupe.layers[idx];
+  if(!l) return;
+  l[key] = val;
+  renderCoupeEditor(true);
+}
+function coupeEditLayerMove(idx, delta){
+  if(!COUPE_EDIT) return;
+  const a = COUPE_EDIT.coupe.layers;
+  const j = idx + delta;
+  if(j<0 || j>=a.length) return;
+  [a[idx], a[j]] = [a[j], a[idx]];
+  renderCoupeEditor();
+}
+function coupeEditLayerDel(idx){
+  if(!COUPE_EDIT) return;
+  COUPE_EDIT.coupe.layers.splice(idx, 1);
+  renderCoupeEditor();
+}
+function coupeEditLayerAdd(){
+  if(!COUPE_EDIT) return;
+  COUPE_EDIT.coupe.layers.push({
+    nom:'Nouvelle couche', e:20, motif:'plein', couleur:'#d6d6d6', cote:'d', lambda:'',
+    id: 'u_'+Date.now()
+  });
+  renderCoupeEditor();
+}
+function coupeEditSet(key, val){
+  if(!COUPE_EDIT) return;
+  COUPE_EDIT.coupe[key] = val;
+  renderCoupeEditor(true);
+}
+
+function renderCoupeEditor(previewOnly){
+  if(!COUPE_EDIT) return;
+  let m = document.getElementById('coupe-editor-modal');
+  if(!m){
+    m = document.createElement('div');
+    m.id = 'coupe-editor-modal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(10,14,22,0.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto';
+    document.body.appendChild(m);
+  }
+  const C = COUPE_EDIT.coupe;
+  const MOTIFS_OPT = Object.entries(COUPE.MOTIFS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+  const COTES_OPT = `<option value="g">Gauche / Ext.</option><option value="d">Droite / Int.</option>`;
+  const svg = COUPE.drawSVG(C);
+
+  // Si previewOnly et le modal existe, on remplace juste l'aperçu
+  if(previewOnly){
+    const prev = m.querySelector('[data-role="preview"]');
+    if(prev){
+      prev.innerHTML = svg.replace('<svg','<svg style="max-width:100%;max-height:70vh;height:auto;width:auto"');
+      return;
+    }
+  }
+
+  m.innerHTML = `<div style="background:#fff;border-radius:10px;max-width:1200px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
+    <div style="padding:14px 18px;border-bottom:1.5px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <h3 style="margin:0;font-size:17px;font-weight:600;color:var(--navy)">Éditeur de coupe</h3>
+        <p style="margin:2px 0 0;font-size:12px;color:var(--text-2)">Empilez les couches dans l'ordre : de l'extérieur vers l'intérieur (mur), ou du dessus vers le dessous (plancher).</p>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn-b" onclick="closeCoupeEditor(false)">Annuler</button>
+        <button class="btn-n" onclick="closeCoupeEditor(true)">Enregistrer</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:14px;padding:14px;overflow:auto;flex:1;min-height:0" id="coupe-editor-grid">
+      <div style="overflow:auto;min-width:0">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+          <label style="font-size:11px;color:var(--text-2);display:flex;flex-direction:column;gap:3px">Orientation
+            <select onchange="coupeEditSet('orient',this.value)" style="padding:5px 7px;border:1px solid #D1D5DB;border-radius:5px;font-size:13px">
+              <option value="v" ${C.orient==='v'?'selected':''}>Verticale (mur)</option>
+              <option value="h" ${C.orient==='h'?'selected':''}>Horizontale (plancher)</option>
+            </select>
+          </label>
+          <label style="font-size:11px;color:var(--text-2);display:flex;flex-direction:column;gap:3px">${C.orient==='h'?'Longueur':'Hauteur'} dessinée (mm)
+            <input type="number" value="${C.hauteur||500}" min="200" max="1500" step="10" onchange="coupeEditSet('hauteur',+this.value)" style="padding:5px 7px;border:1px solid #D1D5DB;border-radius:5px;font-size:13px">
+          </label>
+        </div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--navy);margin-bottom:8px">Couches ${C.orient==='h'?'(dessus → dessous)':'(extérieur → intérieur)'}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto;padding-right:4px">
+          ${C.layers.map((l,idx)=>`
+            <div style="border:1px solid #E5E7EB;border-radius:6px;padding:8px;background:#fff">
+              <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+                <span style="font-family:monospace;font-size:11px;color:#999;width:20px;text-align:right">${idx+1}</span>
+                <input type="color" value="${l.couleur||'#d6d6d6'}" onchange="coupeEditLayerSet(${idx},'couleur',this.value)" style="width:34px;height:28px;padding:1px;border:1px solid #D1D5DB;border-radius:4px;cursor:pointer">
+                <input type="text" value="${(l.nom||'').replace(/"/g,'&quot;')}" placeholder="Nom de la couche" oninput="coupeEditLayerSet(${idx},'nom',this.value)" style="flex:1;padding:5px 7px;border:1px solid #D1D5DB;border-radius:4px;font-size:12px;min-width:0">
+                <button onclick="coupeEditLayerMove(${idx},-1)" title="Monter" style="padding:3px 6px;font-family:monospace;background:#f3f4f6;border:1px solid #D1D5DB;border-radius:4px;cursor:pointer;font-size:12px">↑</button>
+                <button onclick="coupeEditLayerMove(${idx},1)" title="Descendre" style="padding:3px 6px;font-family:monospace;background:#f3f4f6;border:1px solid #D1D5DB;border-radius:4px;cursor:pointer;font-size:12px">↓</button>
+                <button onclick="coupeEditLayerDel(${idx})" title="Supprimer" style="padding:3px 6px;font-family:monospace;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;border-radius:4px;cursor:pointer;font-size:12px">×</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+                <label style="font-size:10px;color:var(--text-2);display:flex;flex-direction:column;gap:2px">Ép. (mm)
+                  <input type="number" value="${l.e||0}" min="0" step="1" onchange="coupeEditLayerSet(${idx},'e',+this.value)" style="padding:4px 6px;border:1px solid #D1D5DB;border-radius:4px;font-size:12px">
+                </label>
+                <label style="font-size:10px;color:var(--text-2);display:flex;flex-direction:column;gap:2px">Motif
+                  <select onchange="coupeEditLayerSet(${idx},'motif',this.value)" style="padding:4px 6px;border:1px solid #D1D5DB;border-radius:4px;font-size:12px">
+                    ${Object.entries(COUPE.MOTIFS).map(([k,v])=>`<option value="${k}" ${l.motif===k?'selected':''}>${v}</option>`).join('')}
+                  </select>
+                </label>
+                <label style="font-size:10px;color:var(--text-2);display:flex;flex-direction:column;gap:2px">Étiquette
+                  <select onchange="coupeEditLayerSet(${idx},'cote',this.value)" style="padding:4px 6px;border:1px solid #D1D5DB;border-radius:4px;font-size:12px">
+                    <option value="g" ${l.cote==='g'?'selected':''}>${C.orient==='h'?'Haut':'Gauche (ext.)'}</option>
+                    <option value="d" ${l.cote==='d'?'selected':''}>${C.orient==='h'?'Bas':'Droite (int.)'}</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <button onclick="coupeEditLayerAdd()" style="margin-top:10px;width:100%;padding:8px;background:var(--orange,#e8792b);color:white;border:none;border-radius:6px;cursor:pointer;font-weight:500;font-size:13px">+ Ajouter une couche</button>
+      </div>
+      <div style="background:#F8FAFC;border:1px solid #E5E7EB;border-radius:8px;padding:12px;overflow:auto;min-width:0;display:flex;align-items:center;justify-content:center">
+        <div data-role="preview" style="max-width:100%;max-height:70vh">${svg.replace('<svg','<svg style="max-width:100%;max-height:70vh;height:auto;width:auto"')}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// Expose les handlers globalement
+window.openCoupeEditor = openCoupeEditor;
+window.closeCoupeEditor = closeCoupeEditor;
+window.resetCoupe = resetCoupe;
+window.coupeEditLayerSet = coupeEditLayerSet;
+window.coupeEditLayerMove = coupeEditLayerMove;
+window.coupeEditLayerDel = coupeEditLayerDel;
+window.coupeEditLayerAdd = coupeEditLayerAdd;
+window.coupeEditSet = coupeEditSet;
+
+// Panneau "Référentiel CEE" affichable en haut des pages Parois et Menuiseries.
+// Peut être masqué/affiché via localStorage. Affiche les valeurs R, Uw et Sw de
+// référence pour les primes CEE (BAR-EN-101/102/103/104).
+function ceePanelHtml(kind){
+  const key = 'cee_panel_hidden_' + kind;
+  const hidden = (function(){ try { return localStorage.getItem(key) === '1'; } catch(e){ return false; } })();
+  // Table R (parois)
+  const rTable = `<div style="margin-bottom:8px">
+    <div style="font-size:11px;font-weight:700;color:#8B4513;background:#FEE4D7;padding:4px 10px;border:1.5px solid #E5AA7A;border-bottom:none;border-radius:6px 6px 0 0;text-transform:uppercase;letter-spacing:.05em">Valeur R pour CEE (m².K/W)</div>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border:1.5px solid #E5AA7A;border-top:none;border-radius:0 0 6px 6px;overflow:hidden">
+      <thead>
+        <tr style="background:#F9EDE4"><th style="padding:5px 8px;text-align:left;font-weight:600;border-bottom:1px solid #E5AA7A"></th><th style="padding:5px 8px;text-align:center;font-weight:600;border-bottom:1px solid #E5AA7A">Logement</th><th style="padding:5px 8px;text-align:center;font-weight:600;border-bottom:1px solid #E5AA7A">Tertiaire</th></tr>
+      </thead>
+      <tbody>
+        ${CEE_R_TABLE.map(r=>`<tr>
+          <td style="padding:5px 8px;border-bottom:1px solid #F0E0D0">${r.label}</td>
+          <td style="padding:5px 8px;text-align:center;font-family:monospace;color:var(--navy);font-weight:600;border-bottom:1px solid #F0E0D0">${r.logement}</td>
+          <td style="padding:5px 8px;text-align:center;font-family:monospace;color:var(--navy);font-weight:600;border-bottom:1px solid #F0E0D0">${r.tertiaire}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+  // Table Uw/Sw (menuiseries)
+  const uTable = `<div>
+    <div style="font-size:11px;font-weight:700;color:#8B4513;background:#FEE4D7;padding:4px 10px;border:1.5px solid #E5AA7A;border-bottom:none;border-radius:6px 6px 0 0;text-transform:uppercase;letter-spacing:.05em">Valeur Uw et Sw pour CEE</div>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border:1.5px solid #E5AA7A;border-top:none;border-radius:0 0 6px 6px;overflow:hidden">
+      <thead>
+        <tr style="background:#F9EDE4"><th style="padding:5px 8px;text-align:left;font-weight:600;border-bottom:1px solid #E5AA7A"></th><th style="padding:5px 8px;text-align:center;font-weight:600;border-bottom:1px solid #E5AA7A">Uw (W/m².K)</th><th style="padding:5px 8px;text-align:center;font-weight:600;border-bottom:1px solid #E5AA7A">Sw</th></tr>
+      </thead>
+      <tbody>
+        ${CEE_FEN_TABLE.map(r=>`<tr>
+          <td style="padding:5px 8px;border-bottom:1px solid #F0E0D0">${r.label}</td>
+          <td style="padding:5px 8px;text-align:center;font-family:monospace;color:var(--navy);font-weight:600;border-bottom:1px solid #F0E0D0">${r.uw}</td>
+          <td style="padding:5px 8px;text-align:center;font-family:monospace;color:var(--navy);font-weight:600;border-bottom:1px solid #F0E0D0">${r.sw}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+  const inner = kind === 'parois' ? rTable : kind === 'menu' ? uTable : rTable + uTable;
+  return `<div style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;background:#F0F4FA;border:1px solid #C9D5E8;border-radius:6px ${hidden?'6px 6px 6px':'6px 0 0'};cursor:pointer" onclick="toggleCeePanel('${kind}')">
+      <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--navy)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="17"/><circle cx="12" cy="7.5" r="0.5" fill="currentColor" stroke="none"/></svg>
+        <span>Référentiel CEE — ${kind==='parois'?'valeurs R minimales pour primes':'Uw et Sw pour primes menuiseries'}</span>
+      </div>
+      <span style="font-size:11px;color:var(--text-2)">${hidden?'▸ afficher':'▾ masquer'}</span>
+    </div>
+    ${hidden ? '' : `<div style="padding:10px;background:#FAFBFC;border:1px solid #C9D5E8;border-top:none;border-radius:0 0 6px 6px">${inner}</div>`}
+  </div>`;
+}
+function toggleCeePanel(kind){
+  const key = 'cee_panel_hidden_' + kind;
+  try {
+    const cur = localStorage.getItem(key) === '1';
+    localStorage.setItem(key, cur ? '0' : '1');
+  } catch(e){}
+  render();
+}
+window.toggleCeePanel = toggleCeePanel;
+
 function renderParois(){
   return`${batSelector()}<div class="slbl">Parois opaques & vitrées — calcul U automatique</div>
+  ${ceePanelHtml('parois')}
 
   <div style="font-size:12px;font-weight:600;color:var(--teal);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px">Murs (${S.murs.length})</div>
   ${S.murs.length===0?'<p style="font-size:13px;color:var(--text-3);margin-bottom:8px">Aucun mur renseigné.</p>':''}
@@ -26372,6 +28588,7 @@ function renderMenuiseries(){
   const matOccInt=['Tissu','Aluminium','PVC','Bois','Bambou','Composite','N/A'];
   const fermetures=['Fixe','Battante','Coulissante','Oscillo-battante','À soufflet','À l\'italienne','À la française','Pivotante','Basculante','À galandage','Accordéon','Motorisée','Motorisée avec programmation','N/A'];
   return`${batSelector()}<div class="slbl">Menuiseries & vitrages</div>
+  ${ceePanelHtml('menu')}
   ${S.menuiseries.length===0?'<p style="font-size:13px;color:var(--text-3);margin-bottom:10px">Aucune menuiserie renseignée.</p>':''}
   ${S.menuiseries.map((m,i)=>{
     const info=getUwInfo(m);
@@ -26831,7 +29048,7 @@ function renderUsages(){
   ${S.usages.map((u,i)=>`<div class="card">
     <div class="ch">
       <div class="ct">${u.nom||u.label||('Usage '+(i+1))}</div>
-      <span onclick="toggleItemShare('usage',${i})" style="cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:0.03em;text-transform:uppercase;transition:all .15s;margin-right:8px;background:${item.partage==='site'?'#F0F4FA':'#F3F4F6'};color:${item.partage==='site'?'var(--navy)':'#6B7280'};border:1px solid ${item.partage==='site'?'var(--navy)':'#D1D5DB'}" title="Cliquer pour basculer entre équipement propre au bâtiment et équipement commun à tout le site">${item.partage==='site'?'🔗 Commun au site':'⌂ Ce bâtiment'}</span><button class="del-btn" onclick="delUsage(${i})">Supprimer</button>
+      <span onclick="toggleItemShare('usage',${i})" style="cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:0.03em;text-transform:uppercase;transition:all .15s;margin-right:8px;background:${u.partage==='site'?'#F0F4FA':'#F3F4F6'};color:${u.partage==='site'?'var(--navy)':'#6B7280'};border:1px solid ${u.partage==='site'?'var(--navy)':'#D1D5DB'}" title="Cliquer pour basculer entre équipement propre au bâtiment et équipement commun à tout le site">${u.partage==='site'?'🔗 Commun au site':'⌂ Ce bâtiment'}</span><button class="del-btn" onclick="delUsage(${i})">Supprimer</button>
     </div>
     <div class="g2">
       <div class="fld"><label>Nom / Référence</label><input type="text" placeholder="ex: PC open space R+1" value="${u.nom||''}" oninput="setUsage(${i},'nom',this.value)"></div>
@@ -26964,6 +29181,15 @@ function renderExport(){
     <button class="exbtn grn" onclick="exportWord()">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
       Télécharger le rapport Word (.docx)
+    </button>
+  </div>
+
+  <div class="exc">
+    <div class="exc-t">Rapport Excel (.xlsx)</div>
+    <div class="exc-d">Mêmes données que le rapport Word, en format tabulaire exploitable — une feuille par thématique (Site, Checklist, Parois, Menuiseries, Chauffage, Ventilation, ECS, Éclairage, Usages, EnR, Questions, Notes). Compatible Excel 2016+ et LibreOffice.</div>
+    <button class="exbtn grn" style="background:linear-gradient(135deg,#1F7A47 0%,#28A86C 100%)" onclick="exportExcel()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="12" y1="9" x2="12" y2="21"/></svg>
+      Télécharger le rapport Excel (.xlsx)
     </button>
   </div>
 
